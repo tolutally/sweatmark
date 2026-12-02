@@ -110,3 +110,10 @@ Personal testing internal group created with automatic distribution disabled; on
 - Apple processing completed; no export compliance step needed (declared in Info.plist).
 - Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note and submitted for TestFlight Beta App Review; approved at once. Status: Testing, expires in 90 days. No public App Store review.
 - Not yet checked on a real device: video export speed and Save Video, hold timer on the number pad.
+
+## December 2, 2026 — Wrap reminders / 1.5.0 (17)
+
+- Contents: from the 1st to the 4th, last month's wrap leads Home for everyone who trained that month ("Your November wrap is ready", tap to play the film). Local notifications at 10:00 and 18:30 on those days, scheduled ahead while the month is trained, open the film when tapped (also from a cold start) and stop once the wrap has been watched from a notification, Home or Stats.
+- 292 Flutter tests passed. Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-17.xcarchive, 1.5.0 (17). Uploaded with `xcodebuild -exportArchive` (destination upload).
+- Not yet checked on a real device: notification banner delivery and tap-to-open (simulator has notifications denied).
