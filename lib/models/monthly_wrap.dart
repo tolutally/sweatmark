@@ -50,6 +50,9 @@ class MonthlyWrap {
   /// Days covered, for Health daily averages.
   final int days;
 
+  /// Whether each day of the month (1st first) had a workout, up to [days].
+  final List<bool> trainedDays;
+
   const MonthlyWrap({
     required this.month,
     required this.soFar,
@@ -68,6 +71,7 @@ class MonthlyWrap {
     required this.workoutChange,
     required this.health,
     required this.days,
+    this.trainedDays = const [],
   });
 
   factory MonthlyWrap.from({
@@ -145,6 +149,7 @@ class MonthlyWrap {
           previous.workouts == 0 ? null : stats.workouts - previous.workouts,
       health: health == null || health.isEmpty ? null : health,
       days: days,
+      trainedDays: [for (final n in stats.dailyWorkouts.take(days)) n > 0],
     );
   }
 

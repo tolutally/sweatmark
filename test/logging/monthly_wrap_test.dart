@@ -15,6 +15,7 @@ import 'package:sweatmark/state/workout_notifier.dart';
 import 'package:sweatmark/theme/app_theme.dart';
 import 'package:sweatmark/widgets/muscle_icon.dart';
 import 'package:sweatmark/widgets/share_image_sheet.dart';
+import 'package:sweatmark/widgets/wrap_film.dart';
 import 'home_test.dart' show Workouts, Settings;
 
 WorkoutLog lift(String name, DateTime at,
@@ -266,9 +267,18 @@ void main() {
         reason: 'November is not over');
     await tester.tap(find.text('Your October wrap is ready'));
     await tester.pumpAndSettle();
+    // The wrap opens as a film; the still image is one tap away.
+    expect(find.byType(WrapFilm), findsOneWidget);
+    expect(find.text('Share video'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('wrap-film-image')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('monthly-wrap-card')), findsOneWidget);
     expect(find.text('October 2026'), findsWidgets);
-    expect(find.text('Monthly wrap'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('monthly-wrap-card')),
+            matching: find.text('Monthly wrap')),
+        findsOneWidget);
     // The capture is laid out at 360 × 640 and exported at 3x: 1080 × 1920.
     final capture = find.descendant(
         of: find.byKey(const ValueKey('monthly-wrap-card')),
@@ -291,8 +301,12 @@ void main() {
     expect(find.text('Your October wrap'), findsOneWidget);
     await tester.tap(find.text('Your October wrap'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('wrap-film-image')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('monthly-wrap-card')), findsOneWidget);
     await tester.tap(find.byTooltip('Close share preview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('wrap-film-close')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Year'));
     await tester.pumpAndSettle();

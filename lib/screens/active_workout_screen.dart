@@ -1,5 +1,6 @@
 import '../models/cardio_machine.dart';
 import '../widgets/cardio_session_card.dart';
+import '../widgets/hold_time_input.dart';
 import '../widgets/keyboard_done_bar.dart';
 import '../widgets/personal_records.dart';
 import '../widgets/exercise_media.dart';
@@ -1057,6 +1058,9 @@ class _SuperSetWorkoutCardState extends State<_SuperSetWorkoutCard> {
                         exerciseId: item.log.exerciseId,
                         setIndex: item.setIndex,
                         exerciseName: item.exercise.name,
+                        timed: item.exercise.exerciseType ==
+                                ExerciseType.timedHold ||
+                            item.log.exerciseType == 'timedHold',
                         // Rest after each round: the last exercise's set.
                         endsRound: widget.exercises.isNotEmpty &&
                             widget.exercises.last.$1.exerciseId ==
@@ -1093,6 +1097,9 @@ class _SuperSetSetRow extends StatefulWidget {
   final String exerciseName;
   final bool endsRound;
 
+  /// A hold such as a dead hang: logged by time, not weight and reps.
+  final bool timed;
+
   const _SuperSetSetRow({
     required this.exerciseLetter,
     required this.setNumber,
@@ -1101,6 +1108,7 @@ class _SuperSetSetRow extends StatefulWidget {
     required this.setIndex,
     required this.exerciseName,
     this.endsRound = false,
+    this.timed = false,
   });
 
   @override
@@ -1114,6 +1122,7 @@ class _SuperSetSetRowState extends State<_SuperSetSetRow> {
       TextEditingController(text: _text(widget.set.reps));
   final _weightFocus = FocusNode();
   final _repsFocus = FocusNode();
+  final _timeFocus = FocusNode();
   // The right side of an "each side" set.
   late final _rightWeightController =
       TextEditingController(text: _text(widget.set.weightRight as num?));
@@ -1177,6 +1186,7 @@ class _SuperSetSetRowState extends State<_SuperSetSetRow> {
     _rightRepsController.dispose();
     _rightWeightFocus.dispose();
     _rightRepsFocus.dispose();
+    _timeFocus.dispose();
     super.dispose();
   }
 
@@ -1359,26 +1369,56 @@ class _SuperSetSetRowState extends State<_SuperSetSetRow> {
           Expanded(
             // "Each side": a left line and a right line, each with its own
             // weight and reps.
-            child: eachSide
-                ? Column(mainAxisSize: MainAxisSize.min, children: [
-                    Row(children: [
-                      _sideLabel('L'),
-                      Expanded(child: _leftInputs(notifier, settings)),
-                    ]),
-                    Row(children: [
-                      _sideLabel('R'),
-                      Expanded(child: _rightInputs(notifier, settings)),
-                    ]),
-                  ])
-                : _leftInputs(notifier, settings),
+            child: widget.timed
+                // A hold is logged by time: type it or time it.
+                ? Center(
+                    child: HoldTimeInput(
+                      seconds: widget.set.durationSeconds as int?,
+                      focusNode: _timeFocus,
+                      onChanged: (seconds) => notifier.updateSet(
+                          widget.exerciseId, widget.setIndex,
+                          durationSeconds: seconds,
+                          clearDuration: seconds == null),
+                      onStopped: (seconds) {
+                        notifier.updateSet(widget.exerciseId, widget.setIndex,
+                            durationSeconds: seconds);
+                        if (!(widget.set.isCompleted as bool)) {
+                          notifier.toggleSetCompletion(
+                              widget.exerciseId, widget.setIndex);
+                          if (widget.endsRound) settings.startRestTimer();
+                        }
+                      },
+                    ),
+                  )
+                : eachSide
+                    ? Column(mainAxisSize: MainAxisSize.min, children: [
+                        Row(children: [
+                          _sideLabel('L'),
+                          Expanded(child: _leftInputs(notifier, settings)),
+                        ]),
+                        Row(children: [
+                          _sideLabel('R'),
+                          Expanded(child: _rightInputs(notifier, settings)),
+                        ]),
+                      ])
+                    : _leftInputs(notifier, settings),
           ),
           const SizedBox(width: 8),
           IconButton(
             tooltip: done ? 'Mark set incomplete' : 'Complete set',
             onPressed: () {
               final wasCompleted = widget.set.isCompleted as bool;
+              // A hold without a time would save as nothing: open the time.
+              if (!wasCompleted &&
+                  widget.timed &&
+                  ((widget.set.durationSeconds as int?) ?? 0) <= 0) {
+                _timeFocus.requestFocus();
+                return;
+              }
               // A set without reps would save as nothing: open reps instead.
-              if (!wasCompleted && ((widget.set.reps as int?) ?? 0) <= 0) {
+              if (!wasCompleted &&
+                  !widget.timed &&
+                  ((widget.set.reps as int?) ?? 0) <= 0) {
                 _repsFocus.requestFocus();
                 return;
               }
@@ -2076,6 +2116,8 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                           hideKeyboard();
                           final needsReps =
                               _effectiveFields.contains(SetFieldType.reps);
+                          final needsTime = !needsReps &&
+                              _effectiveFields.contains(SetFieldType.time);
                           var completed = false;
                           var skipped = 0;
                           for (int i = 0; i < widget.log.sets.length; i++) {
@@ -2083,6 +2125,10 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                             if (set.isCompleted) continue;
                             // Sets without reps stay open; they'd save empty.
                             if (needsReps && (set.reps ?? 0) <= 0) {
+                              skipped++;
+                              continue;
+                            }
+                            if (needsTime && (set.durationSeconds ?? 0) <= 0) {
                               skipped++;
                               continue;
                             }
@@ -2157,6 +2203,12 @@ class _SetRowState extends State<_SetRow> {
   bool get _missingReps =>
       widget.fields.contains(SetFieldType.reps) &&
       ((widget.set.reps as int?) ?? 0) <= 0;
+
+  /// A timed set (a hold like a dead hang) with no time would save empty.
+  bool get _missingTime =>
+      !widget.fields.contains(SetFieldType.reps) &&
+      widget.fields.contains(SetFieldType.time) &&
+      ((widget.set.durationSeconds as int?) ?? 0) <= 0;
 
   @override
   void initState() {
@@ -2327,6 +2379,11 @@ class _SetRowState extends State<_SetRow> {
               // A set without reps would save as nothing: open reps instead.
               if (!wasCompleted && _missingReps) {
                 _focusNodes[SetFieldType.reps]!.requestFocus();
+                return;
+              }
+              // Likewise a hold without a time: open the time instead.
+              if (!wasCompleted && _missingTime) {
+                _focusNodes[SetFieldType.time]!.requestFocus();
                 return;
               }
               hideKeyboard();
@@ -2520,18 +2577,25 @@ class _SetRowState extends State<_SetRow> {
           },
         );
       case SetFieldType.time:
-        return _buildTimeInput(
-          controller: controller,
+        // Type the time, or time the hold: stopping logs it and completes
+        // the set.
+        return HoldTimeInput(
+          seconds: widget.set.durationSeconds as int?,
           focusNode: focusNode,
-          fieldCount: fieldCount,
-          onChanged: (val) {
-            final seconds = UserSettings.parseDuration(val);
-            if (seconds != null) {
-              context.read<WorkoutNotifier>().updateSet(
-                    widget.exerciseId,
-                    widget.setIndex,
-                    durationSeconds: seconds,
-                  );
+          fontSize: fieldCount > 2 ? 13 : 15,
+          onChanged: (seconds) => context.read<WorkoutNotifier>().updateSet(
+                widget.exerciseId,
+                widget.setIndex,
+                durationSeconds: seconds,
+                clearDuration: seconds == null,
+              ),
+          onStopped: (seconds) {
+            final notifier = context.read<WorkoutNotifier>();
+            notifier.updateSet(widget.exerciseId, widget.setIndex,
+                durationSeconds: seconds);
+            if (!(widget.set.isCompleted as bool)) {
+              notifier.toggleSetCompletion(widget.exerciseId, widget.setIndex);
+              settings.startRestTimer();
             }
           },
         );
@@ -2680,55 +2744,6 @@ class _SetRowState extends State<_SetRow> {
           ],
         ],
       ),
-    );
-  }
-
-  Widget _buildTimeInput({
-    required TextEditingController controller,
-    required FocusNode focusNode,
-    required int fieldCount,
-    required ValueChanged<String> onChanged,
-  }) {
-    final fontSize = fieldCount > 2 ? 13.0 : 14.0;
-    final iconSize = fieldCount > 2 ? 11.0 : 12.0;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(PhosphorIconsRegular.timer,
-            size: iconSize,
-            color: Theme.of(context).colorScheme.onSurfaceVariant),
-        const SizedBox(width: 2),
-        IntrinsicWidth(
-          child: TextField(
-            controller: controller,
-            focusNode: focusNode,
-            keyboardType: TextInputType.datetime,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            decoration: InputDecoration(
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              isDense: true,
-              filled: false,
-              contentPadding: EdgeInsets.zero,
-              hintText: '--',
-              hintStyle: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w500,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            onChanged: onChanged,
-          ),
-        ),
-      ],
     );
   }
 }

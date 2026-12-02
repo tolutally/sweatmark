@@ -858,6 +858,7 @@ class WorkoutNotifier extends SessionNotifier {
     String? weightUnit,
     bool clearWeight = false,
     bool clearReps = false,
+    bool clearDuration = false,
     int? reps,
     int? durationSeconds,
     double? distance,
@@ -886,6 +887,7 @@ class WorkoutNotifier extends SessionNotifier {
         set.weightUnit = null;
       }
       if (clearReps) set.reps = null;
+      if (clearDuration) set.durationSeconds = null;
       if (weight != null) {
         set.weight = weight;
         set.weightUnit = weightUnit ?? set.weightUnit;

@@ -64,6 +64,44 @@ class _NarrowWorkouts extends DesignWorkouts {
   }
 }
 
+/// A dead hang: a hold logged by time.
+class _HoldWorkouts extends _NarrowWorkouts {
+  final times = <int?>[];
+  _HoldWorkouts() {
+    final exercise = workout.exercises.single;
+    workout.exercises[0] = WorkoutExerciseLog(
+      exerciseId: 'sm:dead-hang',
+      exerciseName: 'Dead Hang',
+      muscleGroup: 'Forearms',
+      equipment: 'Body weight',
+      exerciseType: 'timedHold',
+      sets: [
+        for (final _ in exercise.sets) WorkoutSet(),
+      ],
+    );
+  }
+
+  @override
+  void updateSet(String exerciseId, int setIndex,
+      {double? weight,
+      String? weightUnit,
+      bool clearWeight = false,
+      bool clearReps = false,
+      bool clearDuration = false,
+      int? reps,
+      int? durationSeconds,
+      double? distance,
+      String? distanceUnit,
+      double? speed,
+      double? incline,
+      int? resistance}) {
+    times.add(clearDuration ? null : durationSeconds);
+    final set = workout.exercises.single.sets[setIndex];
+    set.durationSeconds = clearDuration ? null : durationSeconds;
+    notifyListeners();
+  }
+}
+
 class _RestSettings extends DesignSettings {
   bool resting = true;
   bool paused = false;
@@ -275,6 +313,30 @@ void main() {
       expect(settings.starts, 0);
       expect(tester.testTextInput.isVisible, isTrue,
           reason: 'the reps box opens');
+    });
+
+    testWidgets('a dead hang logs its time, typed or timed, in $mode',
+        (tester) async {
+      final workouts = _HoldWorkouts();
+      final settings = _CountingRest();
+      await _pumpWorkout(tester,
+          dark: dark, workouts: workouts, settings: settings);
+      expect(find.byKey(const ValueKey('hold-timer')), findsWidgets,
+          reason: 'each hold has a timer');
+      // No time yet: completing opens the time instead of saving nothing.
+      await tester.tap(find
+          .byWidgetPredicate(
+              (w) => w is IconButton && w.tooltip == 'Complete set')
+          .first);
+      await tester.pumpAndSettle();
+      expect(workouts.completions, 0);
+      expect(tester.testTextInput.isVisible, isTrue);
+      // "45" on the number pad is 45 seconds.
+      await tester.enterText(
+          find.byKey(const ValueKey('hold-time-field')).first, '45');
+      expect(workouts.times.last, 45);
+      expect(workouts.workout.exercises.single.sets.first.durationSeconds, 45);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('one tap anywhere in a set cell opens it in $mode',
