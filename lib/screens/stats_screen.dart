@@ -18,6 +18,8 @@ import '../widgets/apple_health_activity.dart';
 import '../widgets/personal_records.dart';
 import 'exercise_progress_screen.dart';
 import 'wrap_film_screen.dart';
+import '../widgets/wrap_launcher.dart';
+import '../state/navigation/tab_navigation_notifier.dart';
 
 class StatsScreen extends StatefulWidget {
   /// Replaceable in tests; default is Apple Health on iPhone.
@@ -347,6 +349,7 @@ class _StatsScreenState extends State<StatsScreen> {
             onTap: () async {
               final wrap = await load();
               if (!mounted) return;
+              markWrapWatched(context, month);
               await showWrapFilm(context, wrap,
                   weightUnit:
                       settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
@@ -807,6 +810,20 @@ class _StatsScreenState extends State<StatsScreen> {
           health: monthHealth);
     }
 
+    // A wrap asked for elsewhere (a notification, the Home card) opens here.
+    final navigation = context.watch<TabNavigationNotifier?>();
+    if (navigation?.pendingWrap != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final month = navigation!.takePendingWrap();
+        if (month == null || !mounted) return;
+        final wrap = await featuredWrap(month);
+        if (!mounted || wrap.isEmpty) return;
+        markWrapWatched(context, month);
+        await showWrapFilm(context, wrap,
+            weightUnit: settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
+            miles: settings.distanceUnit == DistanceUnit.miles);
+      });
+    }
     final hasFeatured = featuredMonth != null &&
         MonthlyStats.calculate(history, featuredMonth,
                     catalog: catalog, now: now)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,8 @@ import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
+
+import 'wrap_reminders.dart';
 
 /// Background message handler - must be top-level function
 @pragma('vm:entry-point')
@@ -247,7 +250,62 @@ class NotificationService {
   /// Handle local notification tap
   void _onNotificationTapped(NotificationResponse response) {
     debugPrint('👆 Local notification tapped: ${response.payload}');
-    // TODO: Navigate to appropriate screen based on payload
+    final payload = response.payload;
+    if (payload != null) _taps.add(payload);
+  }
+
+  final _taps = StreamController<String>.broadcast();
+
+  /// Payloads of local notifications tapped while the app is running.
+  Stream<String> get taps => _taps.stream;
+
+  /// The payload of the notification that launched the app, if any.
+  Future<String?> launchPayload() async {
+    final details = await _localNotifications.getNotificationAppLaunchDetails();
+    if (details?.didNotificationLaunchApp != true) return null;
+    return details!.notificationResponse?.payload;
+  }
+
+  /// Replaces every scheduled "your wrap is ready" reminder with [reminders].
+  Future<void> scheduleWrapReminders(List<WrapReminder> reminders) async {
+    for (final id in WrapReminders.allIds) {
+      await _localNotifications.cancel(id);
+    }
+    for (final reminder in reminders) {
+      await _localNotifications.zonedSchedule(
+        reminder.id,
+        reminder.title,
+        reminder.body,
+        tz.TZDateTime.from(reminder.at, tz.local),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _generalChannelId,
+            'General',
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentList: true,
+            presentBadge: false,
+            presentSound: true,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: reminder.payload,
+      );
+    }
+  }
+
+  /// Stops the reminders for [month]'s wrap, e.g. once it's been opened.
+  Future<void> cancelWrapReminders(DateTime month) async {
+    for (final id in WrapReminders.idsFor(month)) {
+      await _localNotifications.cancel(id);
+    }
   }
 
   // ============================================

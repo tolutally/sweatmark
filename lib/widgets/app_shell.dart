@@ -9,6 +9,7 @@ import '../screens/active_workout_screen.dart';
 import '../state/workout_notifier.dart';
 import '../state/navigation/tab_navigation_notifier.dart';
 import '../theme/app_theme.dart';
+import 'wrap_launcher.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({super.key});
@@ -25,7 +26,8 @@ class AppShell extends StatelessWidget {
           MaterialPageRoute(builder: (_) => const ActiveWorkoutScreen()));
     }
 
-    return Scaffold(
+    return WrapLauncher(
+        child: Scaffold(
       body: IndexedStack(
         index: navigation.currentIndex.clamp(0, 3),
         children: const [
@@ -60,7 +62,7 @@ class AppShell extends StatelessWidget {
           isWorkoutActive: workout.isWorkoutActive,
         ),
       ]),
-    );
+    ));
   }
 }
 
