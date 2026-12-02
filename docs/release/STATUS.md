@@ -117,3 +117,4 @@ Personal testing internal group created with automatic distribution disabled; on
 - 292 Flutter tests passed. Analyzer: no errors or warnings.
 - Signed archive build/ios/archive/SweatMark-17.xcarchive, 1.5.0 (17). Uploaded with `xcodebuild -exportArchive` (destination upload).
 - Not yet checked on a real device: notification banner delivery and tap-to-open (simulator has notifications denied).
+- Apple processing completed. Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note and submitted for TestFlight Beta App Review; approved at once. Status: Testing, expires in 90 days. No public App Store review.
