@@ -107,4 +107,6 @@ Personal testing internal group created with automatic distribution disabled; on
 - 285 Flutter tests passed. Analyzer: no errors or warnings.
 - Info.plist now declares no non-exempt encryption, matching the answer on file, so the build skips Missing Compliance.
 - Signed archive build/ios/archive/SweatMark-16.xcarchive verified as 1.5.0 (16). Uploaded with `xcodebuild -exportArchive` (destination upload); warnings only: missing dSYMs for some frameworks.
+- Apple processing completed; no export compliance step needed (declared in Info.plist).
+- Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note and submitted for TestFlight Beta App Review; approved at once. Status: Testing, expires in 90 days. No public App Store review.
 - Not yet checked on a real device: video export speed and Save Video, hold timer on the number pad.
