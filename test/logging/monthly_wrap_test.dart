@@ -226,14 +226,14 @@ void main() {
     }
   });
 
-  test('a wrap opens when its month ends and is featured for 3 days', () {
+  test('a wrap opens when its month ends and is featured for 4 days', () {
     final oct = DateTime(2026, 10);
     expect(MonthlyWrap.isReady(oct, DateTime(2026, 10, 31, 23, 59)), isFalse);
     expect(MonthlyWrap.isReady(oct, DateTime(2026, 11, 1)), isTrue);
     expect(MonthlyWrap.isReady(oct, DateTime(2027, 3, 9)), isTrue);
     expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 1)), oct);
-    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 3, 23)), oct);
-    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 4)), isNull);
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 4, 23)), oct);
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 5)), isNull);
     expect(MonthlyWrap.featuredMonth(DateTime(2027, 1, 2)), DateTime(2026, 12));
   });
 
@@ -246,7 +246,7 @@ void main() {
     await tester.pumpWidget(MultiProvider(
         providers: [
           ChangeNotifierProvider<WorkoutNotifier>(
-              create: (_) => _History(history)),
+              create: (_) => History(history)),
           ChangeNotifierProvider<SettingsNotifier>(create: (_) => Settings()),
         ],
         child: MaterialApp(
@@ -321,9 +321,9 @@ void main() {
   });
 }
 
-class _History extends Workouts {
+class History extends Workouts {
   final List<WorkoutLog> history;
-  _History(this.history);
+  History(this.history);
   @override
   List<WorkoutLog> get workoutHistory => history;
 }

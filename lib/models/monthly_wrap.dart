@@ -157,7 +157,7 @@ class MonthlyWrap {
   bool get isEmpty => workouts == 0;
 
   /// Days at the start of each month when last month's wrap is featured.
-  static const featuredDays = 3;
+  static const featuredDays = 4;
 
   /// A month's wrap opens once the month is over, on the 1st of the next.
   static bool isReady(DateTime month, DateTime now) =>
