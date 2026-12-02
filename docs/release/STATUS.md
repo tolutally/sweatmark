@@ -99,3 +99,12 @@ Personal testing internal group created with automatic distribution disabled; on
 - Apple processing completed. The owner answered export compliance.
 - Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note and submitted for TestFlight Beta App Review; approved at once. Status: Testing, expires in 90 days. No public App Store review.
 - Not yet checked on a real device: each-side inputs on small screens, the end-workout notification, share image export.
+
+## December 1, 2026 — Wrap film and dead hang timer / 1.5.0 (16)
+
+- Contents: monthly wrap plays as a light, cinematic film (circle graphics and wipes, kinetic type, an animated figure doing the month's go-to exercise, logo top left) ending on the image wrap, and shares as a 1080 × 1920 MP4 made in the background and cached; the image wrap stays available. Timed sets (dead hang, plank) accept plain seconds and have a start/stop hold timer that logs the time and completes the set; timed exercises work in supersets.
+- Tester reports: dead hang time not recorded (fixed); cardio timer resetting after the app is minimized did not reproduce on 1.5.0 (15) or later (the running stopwatch is saved and survived backgrounding and a kill in the simulator), likely seen on build 14.
+- 285 Flutter tests passed. Analyzer: no errors or warnings.
+- Info.plist now declares no non-exempt encryption, matching the answer on file, so the build skips Missing Compliance.
+- Signed archive build/ios/archive/SweatMark-16.xcarchive verified as 1.5.0 (16). Uploaded with `xcodebuild -exportArchive` (destination upload); warnings only: missing dSYMs for some frameworks.
+- Not yet checked on a real device: video export speed and Save Video, hold timer on the number pad.
