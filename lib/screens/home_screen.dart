@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../theme/app_theme.dart';
 import '../models/monthly_stats.dart';
+import '../models/monthly_wrap.dart';
 import '../models/weekly_progress.dart';
 import '../models/workout_model.dart';
 import '../models/template_model.dart';
@@ -25,7 +26,9 @@ import 'workout_detail_screen.dart';
 import 'stats_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  /// Current time; replaceable in tests.
+  final DateTime Function()? clock;
+  const HomeScreen({super.key, this.clock});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -51,9 +54,67 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _start() {
-    final workouts = context.read<WorkoutNotifier>();
-    if (!workouts.isWorkoutActive) workouts.startWorkout();
+  /// Last month's wrap, featured on the 1st to 4th: opens the film.
+  Widget _wrapCard(DateTime month) {
+    final name = DateFormat('MMMM').format(month);
+    void open() {
+      final navigation = context.read<TabNavigationNotifier?>();
+      if (navigation != null) {
+        navigation.openWrap(month);
+      } else {
+        _showStats();
+      }
+    }
+
+    return Material(
+      key: const ValueKey('home-wrap-card'),
+      color: AppColors.ink,
+      borderRadius: BorderRadius.circular(28),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: open,
+        child: Semantics(
+          button: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+            child: Row(children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: const BoxDecoration(
+                    color: AppColors.lime, shape: BoxShape.circle),
+                child: const Icon(Icons.play_arrow_rounded,
+                    size: 28, color: AppColors.ink),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Your $name wrap is ready',
+                          maxLines: 2,
+                          style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white)),
+                      const SizedBox(height: 3),
+                      Text('Watch your month as a short film',
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              color: Colors.white.withValues(alpha: .7))),
+                    ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _start() async {
+    await context.read<WorkoutNotifier>().resumeOrStart();
+    if (!mounted) return;
     _push(const ActiveWorkoutScreen());
   }
 
@@ -539,7 +600,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final templates = context.watch<TemplateNotifier>().templates;
     final user = context.watch<AuthNotifier?>()?.user;
     final displayName = user?.displayName?.trim();
-    final now = DateTime.now();
+    final now = widget.clock?.call() ?? DateTime.now();
     final history = workouts.workoutHistory
         .where((w) =>
             !w.isTestData &&
@@ -573,6 +634,11 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList();
     final monthLabel = DateFormat('MMMM yyyy').format(now);
     final minutes = (month.totalSeconds / 60).round();
+    final featured = MonthlyWrap.featuredMonth(now);
+    final wrapMonth = featured != null &&
+            MonthlyStats.calculate(history, featured, now: now).workouts > 0
+        ? featured
+        : null;
     void showWorkouts({bool time = false}) => _sheet(
         time ? 'Workout time' : 'Workouts',
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -675,6 +741,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: AppColors.ink)),
                 ]),
                 const SizedBox(height: 22),
+                // On the 1st to 4th, last month's wrap leads Home.
+                if (wrapMonth != null) ...[
+                  _wrapCard(wrapMonth),
+                  const SizedBox(height: 14),
+                ],
                 _weeklyProgress(progress),
                 const SizedBox(height: 4),
                 Wrap(

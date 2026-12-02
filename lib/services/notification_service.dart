@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,8 @@ import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
+
+import 'wrap_reminders.dart';
 
 /// Background message handler - must be top-level function
 @pragma('vm:entry-point')
@@ -32,6 +35,8 @@ class NotificationService {
   
   // Rest timer notification ID
   static const int _restTimerNotificationId = 999;
+  static const int _loggingReminderId = 1015;
+  static const int _endWorkoutReminderId = 1016;
 
   /// Initialize the notification service
   Future<void> initialize() async {
@@ -245,7 +250,62 @@ class NotificationService {
   /// Handle local notification tap
   void _onNotificationTapped(NotificationResponse response) {
     debugPrint('👆 Local notification tapped: ${response.payload}');
-    // TODO: Navigate to appropriate screen based on payload
+    final payload = response.payload;
+    if (payload != null) _taps.add(payload);
+  }
+
+  final _taps = StreamController<String>.broadcast();
+
+  /// Payloads of local notifications tapped while the app is running.
+  Stream<String> get taps => _taps.stream;
+
+  /// The payload of the notification that launched the app, if any.
+  Future<String?> launchPayload() async {
+    final details = await _localNotifications.getNotificationAppLaunchDetails();
+    if (details?.didNotificationLaunchApp != true) return null;
+    return details!.notificationResponse?.payload;
+  }
+
+  /// Replaces every scheduled "your wrap is ready" reminder with [reminders].
+  Future<void> scheduleWrapReminders(List<WrapReminder> reminders) async {
+    for (final id in WrapReminders.allIds) {
+      await _localNotifications.cancel(id);
+    }
+    for (final reminder in reminders) {
+      await _localNotifications.zonedSchedule(
+        reminder.id,
+        reminder.title,
+        reminder.body,
+        tz.TZDateTime.from(reminder.at, tz.local),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _generalChannelId,
+            'General',
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentList: true,
+            presentBadge: false,
+            presentSound: true,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: reminder.payload,
+      );
+    }
+  }
+
+  /// Stops the reminders for [month]'s wrap, e.g. once it's been opened.
+  Future<void> cancelWrapReminders(DateTime month) async {
+    for (final id in WrapReminders.idsFor(month)) {
+      await _localNotifications.cancel(id);
+    }
   }
 
   // ============================================
@@ -565,6 +625,71 @@ class NotificationService {
     debugPrint('📅 Scheduled rest timer complete: $scheduledTime');
   }
   
+  /// Reminds the person to log sets after a quiet stretch mid-workout.
+  /// Replaces any earlier reminder.
+  Future<void> scheduleLoggingReminder(DateTime at) async {
+    await _localNotifications.zonedSchedule(
+      _loggingReminderId,
+      'Still training?',
+      'Nothing logged for 15 minutes. Tick off finished sets so your workout time stays right.',
+      tz.TZDateTime.from(at, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _reminderChannelId,
+          'Workout Reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: false,
+          presentSound: true,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  Future<void> cancelLoggingReminder() =>
+      _localNotifications.cancel(_loggingReminderId);
+
+  /// Asks the person to end a workout that has sat paused for an hour,
+  /// likely forgotten. Shows on the lock screen and as a banner even when
+  /// the app is closed. Replaces any earlier one.
+  Future<void> scheduleEndWorkoutReminder(DateTime at) async {
+    await _localNotifications.zonedSchedule(
+      _endWorkoutReminderId,
+      'End your workout?',
+      'Your workout has been paused for over an hour. Open SweatMark to finish and save it.',
+      tz.TZDateTime.from(at, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _reminderChannelId,
+          'Workout Reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          presentBadge: false,
+          presentSound: true,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  Future<void> cancelEndWorkoutReminder() =>
+      _localNotifications.cancel(_endWorkoutReminderId);
+
   /// Cancel the scheduled rest timer complete notification
   Future<void> cancelScheduledRestTimerNotification() async {
     await _localNotifications.cancel(_restTimerNotificationId + 1);
