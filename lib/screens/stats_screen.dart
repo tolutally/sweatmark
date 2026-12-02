@@ -17,7 +17,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_health_activity.dart';
 import '../widgets/personal_records.dart';
 import 'exercise_progress_screen.dart';
-import 'monthly_wrap_screen.dart';
+import 'wrap_film_screen.dart';
 
 class StatsScreen extends StatefulWidget {
   /// Replaceable in tests; default is Apple Health on iPhone.
@@ -347,7 +347,7 @@ class _StatsScreenState extends State<StatsScreen> {
             onTap: () async {
               final wrap = await load();
               if (!mounted) return;
-              await showMonthlyWrap(context, wrap,
+              await showWrapFilm(context, wrap,
                   weightUnit:
                       settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
                   miles: settings.distanceUnit == DistanceUnit.miles);
