@@ -1,0 +1,52 @@
+name: AI influencer – daily videos
+
+# Generates new drafts every day. Nothing is posted: drafts are uploaded as a
+# workflow artifact for a human to review, then approved + published locally.
+# Note: scheduled runs only fire from the default branch.
+on:
+  schedule:
+    - cron: "17 14 * * *"   # 14:17 UTC daily
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Videos to generate"
+        default: "2"
+
+permissions:
+  contents: write   # to commit history.json (topics already used)
+
+concurrency: ai-influencer
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: marketing/ai-influencer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install -r requirements.txt
+      - name: Generate drafts
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python run.py generate --count "${{ github.event.inputs.count || 2 }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drafts-${{ github.run_id }}
+          path: |
+            marketing/ai-influencer/output/*/final.mp4
+            marketing/ai-influencer/output/*/meta.json
+          retention-days: 14
+      - name: Save topic history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json
+          git diff --cached --quiet || (git commit -m "ai-influencer: update topic history" && git push)
