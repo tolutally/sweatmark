@@ -22,7 +22,7 @@ def publish(video_dir: Path, cfg: dict) -> dict:
     data += [("platform[]", p) for p in pub["platforms"]]
     # Ask the platforms to show their AI-generated label (TikTok: AIGC flag).
     data += [("is_aigc", "true")]
-    with open(video_dir / "final.mp4", "rb") as f:
+    with open(video_dir / f"final_{meta.get('variant', 'a')}.mp4", "rb") as f:
         r = requests.post("https://api.upload-post.com/api/upload",
                           headers={"Authorization": f"Apikey {os.environ['UPLOAD_POST_API_KEY']}"},
                           data=data, files={"video": f}, timeout=600)

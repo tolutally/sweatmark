@@ -9,6 +9,10 @@ formats:
   # weights decide how often each format is planned
   talking_head: 0.5     # persona talks to camera (image -> lip-synced video)
   broll_voiceover: 0.5  # 3-4 short clips of the persona training + voiceover + captions
+  app_demo: 0.3         # phase 2 only: presenter + REAL SweatMark screen recording from persona/app_recordings/
+
+qc:
+  enabled: true         # Claude reviews stills + frames of every render and writes issues into meta.json
 
 images:
   # Flux + a LoRA trained on 15-30 consistent images of the persona = same face every time
@@ -31,6 +35,8 @@ video:
 voice:
   provider: "elevenlabs"
   model_id: "eleven_multilingual_v2"
+  # relaxed, conversational delivery (not an announcer): lower stability = more natural variation
+  settings: { stability: 0.4, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true }
 
 assembly:
   width: 1080

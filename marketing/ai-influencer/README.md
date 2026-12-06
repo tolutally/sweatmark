@@ -6,9 +6,11 @@ This pipeline auto-generates short vertical videos (TikTok and IG Reels) for an 
 persona.yaml ──► Claude plans scripts ──► ElevenLabs voice ──► fal.ai stills (face LoRA)
                                                             ├─► talking_head: lip-sync video
                                                             └─► broll_voiceover: image→video clips
-                         ffmpeg: 9:16 cut + captions + hook + "AI-generated" label
-                                      ──► output/<date>_<slug>/final.mp4  (needs_review)
-                                      ──► you review → approve → publish (Upload-Post → TikTok + IG)
+                                                            └─► app_demo (phase 2): presenter + REAL app screen recording
+                         ffmpeg: 9:16 cut + captions + "AI-generated" label, 2 hook variants (final_a / final_b)
+                         Claude QC: checks stills + frames for face drift, hands, form, captions → meta.json
+                                      ──► output/<date>_<slug>/  (needs_review)
+                                      ──► you review → approve (pick hook a/b) → publish (Upload-Post → TikTok + IG)
 ```
 
 ## Recommended tools
@@ -50,12 +52,39 @@ cd marketing/ai-influencer
 pip install -r requirements.txt          # plus ffmpeg on your PATH
 python run.py generate --dry-run         # free test: placeholder media, checks the plumbing
 python run.py generate                   # real run: config.planner.videos_per_run videos
-# watch output/*/final.mp4, then:
-python run.py approve <slug>
+# watch output/*/final_a.mp4 + final_b.mp4, read meta.json (qc), then:
+python run.py approve <slug> --variant a   # or b: which hook to post
 python run.py publish                    # needs publish.enabled: true in config.yaml
 ```
 
 The GitHub Action (`.github/workflows/ai-influencer-daily.yml`) runs `generate` every day and attaches the drafts to the run as an artifact. It never posts. A person watches every video before it goes out.
+
+## What came from the TRAQ AI UGC kit
+
+The planner and QC prompts follow the kit (`traq-ai-ugc-kit.txt`):
+
+- **Realistic stills:** prompts read like an ordinary phone camera:
+  - natural pores, slight asymmetry and flyaway hairs
+  - one window-light direction
+  - exactly two lived-in background details
+  - one camera setup per shot (propped phone, handheld selfie or fixed wide)
+
+  Glossy words ("cinematic", "flawless", "beauty lighting") are banned.
+- **Motion:** one action per clip, fixed camera, subtle movement, ending on a stable pose.
+- **Scripts:** 45–60 words (20–30 s), spoken style, no hype words. Unverified claims are listed in `claims_to_verify`.
+- **No fake lived experience:** the persona demonstrates ("here's how"). It never says "I've done this for years" and never shares results.
+- **Hook A/B:** each video is exported twice with two hooks, and everything else stays identical. Post one, then try the other later and compare watch time and follows, not just views.
+- **App demos use real screen recordings,** never generated UI. Drop `.mp4`/`.mov` recordings of one SweatMark task each into `persona/app_recordings/` (e.g. `log-a-set.mp4`, `weekly-streak.mp4`). They're only used in phase 2.
+- **Automatic diagnosis:** Claude reviews every render and writes the top 3 issues into `meta.json`, each with the smallest fix and a replacement prompt.
+
+## Review checklist (before `approve`)
+
+- [ ] Same face, hair, outfit and room across cuts. Hands and contact shadows hold up at normal speed and when paused.
+- [ ] Exercise form is correct. Bad form gets roasted in fitness comments, so regenerate it.
+- [ ] Voice and mouth timing match, with no clipped words. Captions match the speech.
+- [ ] The opening says something specific, and there's one ending/CTA.
+- [ ] No invented experiences, results, stats, prices or testimonials (check `claims_to_verify` and `qc` in `meta.json`).
+- [ ] The "AI-generated" label is visible. Watch on a phone with sound on and off.
 
 ## Rules to keep the accounts alive
 
@@ -75,4 +104,4 @@ The GitHub Action (`.github/workflows/ai-influencer-daily.yml`) runs `generate` 
 |---|---|---|
 | 1–2 | 1 | 1 post/day. Test both formats and all five pillars, then double down on whatever gets more than 50% watch-through. |
 | 3–8 | 1 | 2 posts/day. Reply to comments in character (still disclosed as AI). Start a recurring series, e.g. "Log it or it didn't happen". |
-| 9+ | 2 | Soft SweatMark intro: show the persona logging sets in the app (screen recording composited over a b-roll clip), with `#ad`, at most 20% of posts. |
+| 9+ | 2 | Soft SweatMark intro with the `app_demo` format: presenter plus a real screen recording of one task. Use `#ad` and the branded-content toggle, on at most 20% of posts. |
