@@ -64,12 +64,12 @@ class Fal:
 
 # ---------- ElevenLabs (voice + word timings for captions) ----------
 
-def elevenlabs_tts(text: str, voice_id: str, model_id: str, dest: Path) -> tuple[Path, list[tuple[str, float, float]]]:
+def elevenlabs_tts(text: str, voice_id: str, model_id: str, dest: Path, settings: dict | None = None) -> tuple[Path, list[tuple[str, float, float]]]:
     """Returns the mp3 path and a list of (word, start_s, end_s)."""
     r = requests.post(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps",
         headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
-        json={"text": text, "model_id": model_id},
+        json={"text": text, "model_id": model_id, **({"voice_settings": settings} if settings else {})},
         timeout=300,
     )
     r.raise_for_status()

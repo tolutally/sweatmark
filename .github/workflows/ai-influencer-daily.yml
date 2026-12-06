@@ -41,7 +41,7 @@ jobs:
         with:
           name: drafts-${{ github.run_id }}
           path: |
-            marketing/ai-influencer/output/*/final.mp4
+            marketing/ai-influencer/output/*/final_*.mp4
             marketing/ai-influencer/output/*/meta.json
           retention-days: 14
       - name: Save topic history
