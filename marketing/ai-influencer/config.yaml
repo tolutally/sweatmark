@@ -1,0 +1,46 @@
+# Pipeline configuration. Model IDs and prices change often: verify on fal.ai/models before going live.
+
+planner:
+  model: "claude-opus-5-5"
+  effort: "high"
+  videos_per_run: 2
+
+formats:
+  # weights decide how often each format is planned
+  talking_head: 0.5     # persona talks to camera (image -> lip-synced video)
+  broll_voiceover: 0.5  # 3-4 short clips of the persona training + voiceover + captions
+
+images:
+  # Flux + a LoRA trained on 15-30 consistent images of the persona = same face every time
+  endpoint: "fal-ai/flux-lora"
+  lora_url: ""          # TODO: set after training (see README "Train the face")
+  lora_scale: 1.0
+  image_size: { width: 1080, height: 1920 }
+
+video:
+  # image -> video. Swap endpoint + image_field to change model (Kling uses start_image_url on some versions)
+  i2v_endpoint: "fal-ai/kling-video/v2.5-turbo/pro/image-to-video"
+  i2v_image_field: "image_url"
+  clip_seconds: 5
+  # image + audio -> talking video
+  lipsync_endpoint: "veed/fabric-1.0"
+  lipsync_image_field: "image_url"
+  lipsync_audio_field: "audio_url"
+  lipsync_extra: { resolution: "720p" }
+
+voice:
+  provider: "elevenlabs"
+  model_id: "eleven_multilingual_v2"
+
+assembly:
+  width: 1080
+  height: 1920
+  fps: 30
+  ai_label_text: "AI-generated"   # burned into every video; also set the platform AI label when posting
+
+publish:
+  # Off by default: videos land in output/ for a human to review first.
+  enabled: false
+  provider: "upload-post"
+  user: "TODO_UPLOAD_POST_PROFILE"
+  platforms: ["tiktok", "instagram"]
