@@ -118,3 +118,10 @@ Personal testing internal group created with automatic distribution disabled; on
 - Signed archive build/ios/archive/SweatMark-17.xcarchive, 1.5.0 (17). Uploaded with `xcodebuild -exportArchive` (destination upload).
 - Not yet checked on a real device: notification banner delivery and tap-to-open (simulator has notifications denied).
 - Apple processing completed. Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note and submitted for TestFlight Beta App Review; approved at once. Status: Testing, expires in 90 days. No public App Store review.
+
+## December 15, 2026 — Greeting, steps, micro tips / 1.5.0 (18)
+
+- Contents: Home greeting that changes with what you did (trained today, new PR, streak, a break, time of day) with your first name woven in; gear icon to Settings in place of search; steps this week from Apple Health in the weekly card; monthly time shows hours after 60 minutes. Compact micro tips (set tick, swipe to delete, superset, rest timer, cardio time and pace) with "Show tips again" in Settings. Share card has a cardio block and "Primary/Secondary muscles worked". Treadmill and other cardio show pace instead of calories. Unnamed workouts become "Workout N" with a name prompt on Finish; PR colour is coral.
+- 313 Flutter tests passed. Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-18.xcarchive, 1.5.0 (18). Uploaded with `xcodebuild -exportArchive` (destination upload); usual missing-dSYM warnings for gRPC frameworks.
+- Not yet checked on a real device: steps tile with real Health data, cardio micro tips.
