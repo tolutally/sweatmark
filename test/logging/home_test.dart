@@ -23,6 +23,8 @@ class Workouts extends ChangeNotifier implements WorkoutNotifier {
   @override
   List<WorkoutLog> get workoutHistory => [];
   @override
+  bool get historyLoaded => true;
+  @override
   List<PersonalRecord> get personalRecords => PRService.records(workoutHistory);
   @override
   bool get isWorkoutActive => false;

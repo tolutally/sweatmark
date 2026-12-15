@@ -21,8 +21,16 @@ class WorkoutNotifier extends SessionNotifier {
   WorkoutLog? _currentWorkout;
   WorkoutLog? get currentWorkout => _currentWorkout;
 
-  String _workoutName = 'My Workout 1';
-  String get workoutName => _workoutName;
+  String _workoutName = '';
+  bool _nameCustomized = false;
+
+  /// The name the workout is saved under: the one the person typed, or
+  /// "Workout N" (N = saved workouts + 1) until they choose one.
+  String get workoutName => _nameCustomized ? _workoutName : defaultWorkoutName;
+  String get defaultWorkoutName => 'Workout ${_workoutHistory.length + 1}';
+
+  /// Whether the person named this workout (or it came from a routine).
+  bool get hasCustomName => _nameCustomized;
 
   String _workoutNotes = '';
   String get workoutNotes => _workoutNotes;
@@ -246,8 +254,14 @@ class WorkoutNotifier extends SessionNotifier {
     if (!isDisposed) await _autoRestoreDraftWorkout();
   }
 
+  /// False until saved workouts are first read, so screens don't greet
+  /// someone as new while their history is still loading.
+  bool get historyLoaded => _historyLoaded;
+  bool _historyLoaded = false;
+
   Future<void> _loadWorkoutHistory() async {
     _workoutHistory = await _storageService.getWorkouts();
+    _historyLoaded = true;
     notifyListeners();
   }
 
@@ -269,7 +283,8 @@ class WorkoutNotifier extends SessionNotifier {
       'collapsedExercises': _collapsedExercises.toList(),
       'exerciseFields': _exerciseFields.map((id, fields) =>
           MapEntry(id, fields.map((field) => field.name).toList())),
-      'workoutName': _workoutName,
+      'workoutName': workoutName,
+      'nameCustomized': _nameCustomized,
       'workoutNotes': _workoutNotes,
       'startTime': _startTime?.toIso8601String(),
       'elapsedSeconds': _elapsedSeconds,
@@ -315,7 +330,11 @@ class WorkoutNotifier extends SessionNotifier {
         if (fields.isNotEmpty) _exerciseFields[entry.key as String] = fields;
       }
     }
-    _workoutName = draftData['workoutName'] as String? ?? 'My Workout 1';
+    final draftName = draftData['workoutName'] as String?;
+    // Drafts from before auto-numbering used "My Workout 1" as the default.
+    _nameCustomized = draftData['nameCustomized'] as bool? ??
+        (draftName != null && draftName != 'My Workout 1');
+    _workoutName = _nameCustomized ? draftName ?? '' : '';
     _workoutNotes = draftData['workoutNotes'] as String? ?? '';
     _elapsedSeconds = draftData['elapsedSeconds'] as int? ?? 0;
     _lastActivity =
@@ -359,7 +378,7 @@ class WorkoutNotifier extends SessionNotifier {
         .toList();
 
     _currentWorkout = WorkoutLog(
-      workoutName: _workoutName,
+      workoutName: workoutName,
       timestamp: DateTime.tryParse(draftData['timestamp'] as String? ?? '') ??
           _startTime ??
           DateTime.now(),
@@ -388,7 +407,8 @@ class WorkoutNotifier extends SessionNotifier {
     _stopAutoSave();
     _isWorkoutActive = false;
     _currentWorkout = null;
-    _workoutName = 'My Workout 1';
+    _workoutName = '';
+    _nameCustomized = false;
     _workoutNotes = '';
     _startTime = null;
     _elapsedSeconds = 0;
@@ -412,10 +432,11 @@ class WorkoutNotifier extends SessionNotifier {
     _elapsedSeconds = 0;
     _timerStarted = false;
     _clearPause();
-    _workoutName = workoutName ?? 'My Workout 1';
+    _nameCustomized = workoutName != null && workoutName.trim().isNotEmpty;
+    _workoutName = _nameCustomized ? workoutName!.trim() : '';
     _workoutNotes = '';
     _currentWorkout = WorkoutLog(
-      workoutName: _workoutName,
+      workoutName: this.workoutName,
       timestamp: DateTime.now(),
       durationSeconds: 0,
       exercises: [],
@@ -429,7 +450,8 @@ class WorkoutNotifier extends SessionNotifier {
 
   void updateWorkoutName(String name) {
     _touch();
-    _workoutName = name;
+    _workoutName = name.trim();
+    _nameCustomized = _workoutName.isNotEmpty;
     notifyListeners();
   }
 
@@ -998,7 +1020,7 @@ class WorkoutNotifier extends SessionNotifier {
 
     // Update duration
     final finishedWorkout = WorkoutLog(
-      workoutName: _currentWorkout!.workoutName,
+      workoutName: workoutName,
       timestamp: _currentWorkout!.timestamp,
       durationSeconds: _elapsedSeconds,
       exercises: _currentWorkout!.exercises,
@@ -1040,7 +1062,8 @@ class WorkoutNotifier extends SessionNotifier {
     _elapsedSeconds = 0;
     _timerStarted = false;
     _clearPause();
-    _workoutName = 'My Workout 1';
+    _workoutName = '';
+    _nameCustomized = false;
     _workoutNotes = '';
     notifyListeners();
   }
@@ -1099,7 +1122,8 @@ class WorkoutNotifier extends SessionNotifier {
     _elapsedSeconds = 0;
     _timerStarted = false;
     _clearPause();
-    _workoutName = 'My Workout 1';
+    _workoutName = '';
+    _nameCustomized = false;
     _workoutNotes = '';
     notifyListeners();
 

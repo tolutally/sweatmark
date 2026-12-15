@@ -20,7 +20,9 @@ import '../models/workout_model.dart';
 import '../models/user_settings.dart';
 import '../data/exercise_data.dart';
 import '../services/notification_service.dart';
+import '../services/tip_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/micro_tip.dart';
 import 'library_screen.dart';
 import '../widgets/superset_start_sheet.dart';
 import 'exercise_progress_screen.dart';
@@ -476,6 +478,16 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
           children: [
             // Global Rest Timer Overlay
             if (settings.isResting)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: MicroTip(
+                    id: Tips.restTimer,
+                    text: 'Your rest. Use ±15 to change it.',
+                    pointUp: false,
+                    inset: 8,
+                    padding: EdgeInsets.only(bottom: 2)),
+              ),
+            if (settings.isResting)
               _GlobalRestTimerOverlay(
                 settings: settings,
                 onDismiss: () => settings.stopRestTimer(),
@@ -672,6 +684,14 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                 ],
               ));
       if (finish != true || !context.mounted) return;
+    }
+    if (!notifier.hasCustomName) {
+      final name = await showDialog<String>(
+          context: context,
+          builder: (_) => _NameBeforeFinishDialog(
+              defaultName: notifier.defaultWorkoutName));
+      if (name == null || !context.mounted) return;
+      if (name.isNotEmpty) notifier.updateWorkoutName(name);
     }
     setState(() => _saving = true);
     final finished = WorkoutLog(
@@ -1979,6 +1999,7 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                         DismissDirection.endToStart: 0.4
                       },
                       confirmDismiss: (direction) async {
+                        TipService.instance.dismiss(Tips.setSwipe);
                         // Show confirmation dialog instead of auto-dismissing
                         return await showDialog<bool>(
                               context: context,
@@ -2083,6 +2104,18 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                       ),
                     );
                   }).toList(),
+                  if (widget.log.sets.isNotEmpty) ...[
+                    const MicroTip(
+                        id: Tips.setTick,
+                        text: 'Tick a set when it\'s done. Rest starts.',
+                        align: TipAlign.end,
+                        inset: 6),
+                    const MicroTip(
+                        id: Tips.setSwipe,
+                        text: 'Swipe a set left to delete it.',
+                        after: [Tips.setTick],
+                        align: TipAlign.center),
+                  ],
 
                   const SizedBox(height: 8),
 
@@ -2150,6 +2183,12 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                       ),
                     ],
                   ),
+                  const MicroTip(
+                      id: Tips.superset,
+                      text: 'Superset: alternate two exercises.',
+                      after: [Tips.setTick, Tips.setSwipe],
+                      align: TipAlign.center,
+                      padding: EdgeInsets.only(top: 6)),
                 ],
               ),
             ),
@@ -2390,6 +2429,7 @@ class _SetRowState extends State<_SetRow> {
               notifier.toggleSetCompletion(widget.exerciseId, widget.setIndex);
               // Rest after every set, the last one included.
               if (!wasCompleted) settings.startRestTimer();
+              if (!wasCompleted) TipService.instance.dismiss(Tips.setTick);
             },
             style: IconButton.styleFrom(
               minimumSize: const Size(44, 44),
@@ -3085,6 +3125,55 @@ class _NumberInputSheetState extends State<_NumberInputSheet> {
   }
 }
 
+/// Asked on Finish when the workout still has its "Workout N" name.
+/// Pops the typed name, '' to keep the default, or null to keep logging.
+class _NameBeforeFinishDialog extends StatefulWidget {
+  final String defaultName;
+  const _NameBeforeFinishDialog({required this.defaultName});
+
+  @override
+  State<_NameBeforeFinishDialog> createState() =>
+      _NameBeforeFinishDialogState();
+}
+
+class _NameBeforeFinishDialogState extends State<_NameBeforeFinishDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Name this workout?'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('It will be saved as ${widget.defaultName} if you skip this.',
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(hintText: widget.defaultName),
+          onSubmitted: (_) => _save(),
+        ),
+      ]),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text('Keep ${widget.defaultName}')),
+        FilledButton(onPressed: _save, child: const Text('Save name')),
+      ],
+    );
+  }
+}
+
 class _RenameWorkoutDialog extends StatefulWidget {
   final String initialName;
   final Function(String) onSave;
@@ -3155,6 +3244,7 @@ class _RenameWorkoutDialogState extends State<_RenameWorkoutDialog> {
 
 void _showSuperSetOptions(
     BuildContext context, WorkoutNotifier notifier, String exerciseId) {
+  TipService.instance.dismiss(Tips.superset);
   final exercise = notifier.currentWorkout?.exercises
       .firstWhere((e) => e.exerciseId == exerciseId);
   if (exercise?.superSetId != null) {
@@ -3371,7 +3461,10 @@ class _GlobalRestTimerOverlay extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         TextButton(
-          onPressed: () => settings.adjustRestTime(-15),
+          onPressed: () {
+            settings.adjustRestTime(-15);
+            TipService.instance.dismiss(Tips.restTimer);
+          },
           style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               foregroundColor: colors.onPrimaryContainer,
@@ -3379,7 +3472,10 @@ class _GlobalRestTimerOverlay extends StatelessWidget {
           child: const Text('−15'),
         ),
         TextButton(
-          onPressed: () => settings.adjustRestTime(15),
+          onPressed: () {
+            settings.adjustRestTime(15);
+            TipService.instance.dismiss(Tips.restTimer);
+          },
           style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               foregroundColor: colors.onPrimaryContainer,

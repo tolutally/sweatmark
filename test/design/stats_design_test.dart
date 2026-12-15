@@ -213,8 +213,7 @@ void main() {
                   child: FilledButton(
                       onPressed: () => ScaffoldMessenger.of(context)
                           .showSnackBar(SnackBar(
-                              backgroundColor:
-                                  AppDesign.of(context).recordContainer,
+                              backgroundColor: AppColors.coral,
                               content: const RecordCelebration(
                                   'New PR! Hip Adduction Machine (Inner Thigh) · 65 kg × 8'))),
                       child: const Text('Celebrate'))));
@@ -226,7 +225,7 @@ void main() {
             matching: find.byType(TweenAnimationBuilder<double>));
         expect(animation, reduced ? findsNothing : findsOneWidget);
         expect(tester.widget<Text>(find.textContaining('New PR!')).style?.color,
-            theme.extension<AppDesign>()!.onRecordContainer);
+            Colors.white);
         await tester.pump(const Duration(milliseconds: 1200));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());

@@ -29,6 +29,9 @@ class WorkoutResultData {
   final List<String> primaryMuscles;
   final List<String> secondaryMuscles;
 
+  /// Totals of the cardio in the workout; null when there was none.
+  final WorkoutResultCardio? cardio;
+
   const WorkoutResultData._({
     required this.workout,
     required this.durationLabel,
@@ -42,6 +45,7 @@ class WorkoutResultData {
     required this.topSet,
     required this.primaryMuscles,
     required this.secondaryMuscles,
+    this.cardio,
   });
 
   factory WorkoutResultData.fromWorkout({
@@ -90,6 +94,9 @@ class WorkoutResultData {
         catalog[id] ?? catalog[ExerciseCatalog.canonicalId(id)];
     final primarySets = <String, int>{};
     final secondarySets = <String, int>{};
+    final cardioNames = <String>[];
+    final cardioSets = <WorkoutSet>[];
+    final heartRates = <int>[];
     // Top set: a new record first, then the most informative kind of set
     // (tier: known-unit lift > lift without a saved unit > reps > hold >
     // cardio), then the biggest within that kind.
@@ -214,6 +221,12 @@ class WorkoutResultData {
               row.name, _timedResult(sets), hasNewRecord, 1, hold.toDouble());
         }
       } else {
+        cardioNames.add(row.name);
+        cardioSets.addAll(sets);
+        heartRates.addAll(snapshots
+            .map((e) => e.averageHeartRate)
+            .whereType<int>()
+            .where((bpm) => bpm > 0));
         final seconds =
             sets.fold<int>(0, (sum, set) => sum + (set.durationSeconds ?? 0));
         final distance = sets.fold<double>(
@@ -265,6 +278,10 @@ class WorkoutResultData {
       secondaryMuscles: List.unmodifiable(_ranked(secondarySets)
           .where((muscle) => !primarySets.containsKey(muscle))
           .take(6)),
+      cardio: cardioNames.isEmpty
+          ? null
+          : WorkoutResultCardio._from(
+              cardioNames, cardioSets, heartRates, distanceUnit),
     );
   }
 
@@ -392,6 +409,65 @@ class WorkoutResultData {
     }
     return minutes < 60 ? '$minutes min' : '${minutes ~/ 60}h ${minutes % 60}m';
   }
+}
+
+/// All the cardio in one workout, added up for the share card.
+class WorkoutResultCardio {
+  /// Cardio exercises in the order they were logged.
+  final List<String> activities;
+  final int seconds;
+
+  /// "5.2 km"; null when no distance was saved with a unit.
+  final String? distanceLabel;
+
+  /// Reps for cardio counted that way (skipping), when there is no time
+  /// or distance.
+  final int reps;
+
+  /// Average of the heart rates logged on the cardio exercises.
+  final int? averageHeartRate;
+
+  const WorkoutResultCardio({
+    required this.activities,
+    required this.seconds,
+    this.distanceLabel,
+    this.reps = 0,
+    this.averageHeartRate,
+  });
+
+  factory WorkoutResultCardio._from(List<String> activities,
+      List<WorkoutSet> sets, List<int> heartRates, String unit) {
+    var seconds = 0;
+    var reps = 0;
+    var km = 0.0;
+    var known = 0;
+    for (final set in sets) {
+      if ((set.durationSeconds ?? 0) > 0) seconds += set.durationSeconds!;
+      if ((set.reps ?? 0) > 0) reps += set.reps!;
+      final distance = set.distance;
+      if (distance == null || !distance.isFinite || distance <= 0) continue;
+      if (!['km', 'mi'].contains(set.distanceUnit)) continue;
+      km += distance * (set.distanceUnit == 'mi' ? 1.609344 : 1);
+      known++;
+    }
+    final displayUnit = unit == 'mi' ? 'mi' : 'km';
+    final distance = km / (displayUnit == 'mi' ? 1.609344 : 1);
+    return WorkoutResultCardio(
+      activities: List.unmodifiable(activities),
+      seconds: seconds,
+      distanceLabel: known > 0 && distance.isFinite
+          ? '${NumberFormat('#,##0.##').format(distance)} $displayUnit'
+          : null,
+      reps: seconds == 0 && known == 0 ? reps : 0,
+      averageHeartRate: heartRates.isEmpty
+          ? null
+          : (heartRates.reduce((a, b) => a + b) / heartRates.length).round(),
+    );
+  }
+
+  /// "32 min", "1h 5m" or "45s"; null without a time.
+  String? get timeLabel =>
+      seconds > 0 ? WorkoutResultData._duration(seconds) : null;
 }
 
 class WorkoutResultExercise {

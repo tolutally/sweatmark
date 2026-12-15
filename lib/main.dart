@@ -1,5 +1,6 @@
 import 'widgets/personal_records.dart';
 import 'package:flutter/material.dart';
+import 'services/tip_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -75,6 +76,9 @@ void main() async {
   } catch (e) {
     print('NotificationService initialization error: $e');
   }
+
+  // Read which micro tips were already closed; not awaited, they wait.
+  TipService.instance.load();
 
   runApp(const SweatMarkApp());
 }
@@ -200,7 +204,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       if (settings.hapticFeedbackEnabled) HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: RecordCelebration(message),
-        backgroundColor: AppDesign.of(context).recordContainer,
+        backgroundColor: AppColors.coral,
         duration: const Duration(seconds: 4),
         behavior: SnackBarBehavior.floating,
       ));

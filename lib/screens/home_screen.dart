@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
+import '../services/apple_health_service.dart';
 import '../theme/app_theme.dart';
+import '../models/home_greeting.dart';
 import '../models/monthly_stats.dart';
 import '../models/monthly_wrap.dart';
 import '../models/weekly_progress.dart';
@@ -17,7 +20,6 @@ import '../state/settings_notifier.dart';
 import '../state/template_notifier.dart';
 import '../widgets/personal_records.dart';
 import 'active_workout_screen.dart';
-import 'library_screen.dart';
 import 'routine_editor_screen.dart';
 import 'routine_detail_screen.dart';
 import 'settings_screen.dart';
@@ -28,12 +30,83 @@ import 'stats_screen.dart';
 class HomeScreen extends StatefulWidget {
   /// Current time; replaceable in tests.
   final DateTime Function()? clock;
-  const HomeScreen({super.key, this.clock});
+
+  /// Reads each day's steps from Apple Health; replaceable in tests.
+  final Future<List<int>?> Function(String? uid, DateTime start)? stepsReader;
+
+  /// Turns Apple Health on; replaceable in tests.
+  final Future<bool> Function(String uid)? healthConnect;
+  const HomeScreen(
+      {super.key, this.clock, this.stepsReader, this.healthConnect});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  // This week's steps from Apple Health, one per day from Monday.
+  List<int>? _steps;
+  String? _stepsKey;
+  bool _connecting = false;
+
+  bool get _healthShown =>
+      widget.stepsReader != null || AppleHealthService.instance.isAvailable;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    AppleHealthService.instance.changes.addListener(_readStepsAgain);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AppleHealthService.instance.changes.removeListener(_readStepsAgain);
+    super.dispose();
+  }
+
+  // Steps keep counting while the app is away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _readStepsAgain();
+  }
+
+  void _readStepsAgain() {
+    if (mounted) setState(() => _stepsKey = null);
+  }
+
+  void _loadSteps(String? uid, DateTime now) {
+    final monday = weekStart(now);
+    final key = '$uid|${monday.toIso8601String()}|${now.day}';
+    if (key == _stepsKey) return;
+    _stepsKey = key;
+    final reader =
+        widget.stepsReader ?? AppleHealthService.instance.readDailySteps;
+    reader(uid, monday).then((steps) {
+      if (mounted && _stepsKey == key) setState(() => _steps = steps);
+    });
+  }
+
+  Future<void> _connectHealth(String? uid) async {
+    if (uid == null || _connecting) {
+      _showStats();
+      return;
+    }
+    setState(() => _connecting = true);
+    final on =
+        await (widget.healthConnect ?? AppleHealthService.instance.enable)(uid);
+    if (!mounted) return;
+    setState(() {
+      _connecting = false;
+      _stepsKey = null;
+    });
+    if (!on) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Apple Health was not turned on. You can allow it in the Health app under Sharing → Apps.')));
+    }
+  }
+
   ColorScheme get _colors => Theme.of(context).colorScheme;
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
   Color get _panel =>
@@ -315,7 +388,137 @@ class _HomeScreenState extends State<HomeScreen> {
             ])),
       );
 
-  Widget _weeklyProgress(WeeklyProgress progress) {
+  /// The greeting with the name woven in, the name in bold. Fades when it
+  /// changes, such as after a workout.
+  Widget _greeting(HomeGreeting greeting, String? name, {bool ready = true}) {
+    // Until history is read the line holds its place, blank, then fades in
+    // once, so it never switches from a guess to the real greeting.
+    final line = ready ? greeting.text(name) : '';
+    const style =
+        TextStyle(fontSize: 24, height: 1.22, fontWeight: FontWeight.w400);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      layoutBuilder: (current, previous) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previous, if (current != null) current]),
+      child: !ready
+          ? const SizedBox(key: ValueKey('greeting-loading'), height: 30)
+          : Semantics(
+              key: ValueKey(line),
+              header: true,
+              label: line,
+              excludeSemantics: true,
+              child: Text.rich(
+                key: const ValueKey('home-greeting'),
+                name == null || name.isEmpty
+                    ? TextSpan(text: greeting.noName)
+                    : TextSpan(children: [
+                        TextSpan(text: greeting.before),
+                        TextSpan(
+                            text: name,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        TextSpan(text: greeting.after),
+                      ]),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: _colors.onSurface),
+              ),
+            ),
+    );
+  }
+
+  /// A slim row in the weekly card: this week's steps from Apple Health,
+  /// with a tiny bar for each day. Asks to connect Health when it's off.
+  Widget _stepsTile(String? uid, DateTime now) {
+    final steps = _steps;
+    final badge = Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+          color: _dark ? _colors.primaryContainer : AppColors.paleLavender,
+          shape: BoxShape.circle),
+      child: Icon(PhosphorIconsRegular.footprints,
+          size: 17, color: _dark ? _colors.onSurface : AppColors.ink),
+    );
+    if (steps == null) {
+      return _card(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            badge,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_connecting ? 'Connecting…' : 'Connect Apple Health',
+                  style: const TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w500)),
+            ),
+            Text('steps', style: TextStyle(fontSize: 12, color: _muted)),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: _muted),
+          ]),
+        ),
+        key: const ValueKey('home-steps-connect'),
+        onTap: () => _connectHealth(uid),
+      );
+    }
+    final today = now.difference(weekStart(now)).inHours ~/ 24;
+    final total = steps.fold<int>(0, (a, b) => a + b);
+    final most = steps.fold<int>(1, math.max);
+    final soft = _dark ? _colors.primaryContainer : AppColors.paleLavender;
+    return _card(
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(children: [
+          badge,
+          const SizedBox(width: 8),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('steps this week',
+                  style: TextStyle(fontSize: 12, color: _muted)),
+              const SizedBox(height: 2),
+              Text(NumberFormat('#,##0').format(total),
+                  key: const ValueKey('home-steps-total'),
+                  style: const TextStyle(
+                      fontSize: 20, height: 1.1, fontWeight: FontWeight.w500)),
+            ]),
+          ),
+          Semantics(
+            label: 'Steps each day this week',
+            child: SizedBox(
+              height: 26,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < steps.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    Container(
+                      width: 5,
+                      height: i > today
+                          ? 3
+                          : math.max(3, 26 * steps[i] / most).toDouble(),
+                      decoration: BoxDecoration(
+                          color: i == today
+                              ? AppColors.lavender
+                              : i > today
+                                  ? soft.withValues(alpha: .5)
+                                  : soft,
+                          borderRadius: BorderRadius.circular(3)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ),
+      key: const ValueKey('home-steps'),
+      onTap: _showStats,
+    );
+  }
+
+  Widget _weeklyProgress(WeeklyProgress progress, {Widget? steps}) {
     final numbers = Column(children: [
       _weeklyNumber(
           '${progress.streak}', 'streak', Icons.local_fire_department_outlined),
@@ -331,19 +534,14 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: Column(children: [
-              Row(children: [
-                const Expanded(
+              const Padding(
+                padding: EdgeInsets.fromLTRB(0, 10, 0, 2),
+                child: Align(
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text('Your weekly progress',
                         style: TextStyle(
                             fontSize: 17, fontWeight: FontWeight.w500))),
-                IconButton(
-                    tooltip: 'Edit weekly goal',
-                    onPressed: () => _push(const SettingsScreen()),
-                    icon: const Icon(Icons.more_vert_rounded, size: 20),
-                    style: IconButton.styleFrom(
-                        backgroundColor: _colors.surface,
-                        minimumSize: const Size(44, 44))),
-              ]),
+              ),
               const SizedBox(height: 8),
               LayoutBuilder(builder: (context, box) {
                 if (box.maxWidth < 285 ||
@@ -359,6 +557,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(flex: 7, child: gauge),
                     ]);
               }),
+              if (steps != null) ...[const SizedBox(height: 8), steps],
             ])),
         radius: 32,
         color: _lavenderPanel);
@@ -395,12 +594,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   spacing: 5,
                   runSpacing: 3,
                   children: [
-                    Text(value,
-                        style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w500,
-                            height: 1.15)),
-                    Text(label, style: TextStyle(fontSize: 12, color: _muted)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(value,
+                          style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w500,
+                              height: 1.15)),
+                    ),
+                    if (label.isNotEmpty)
+                      Text(label,
+                          style: TextStyle(fontSize: 12, color: _muted)),
                   ]),
             ])),
         key: ValueKey(id),
@@ -601,6 +805,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = context.watch<AuthNotifier?>()?.user;
     final displayName = user?.displayName?.trim();
     final now = widget.clock?.call() ?? DateTime.now();
+    if (_healthShown) _loadSteps(user?.uid, now);
     final history = workouts.workoutHistory
         .where((w) =>
             !w.isTestData &&
@@ -632,6 +837,15 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList()
         .reversed
         .toList();
+    final firstName = HomeGreeting.firstName(displayName);
+    final greeting = HomeGreeting.pick(
+        now: now,
+        history: history,
+        progress: progress,
+        recordTimes: workouts.personalRecords
+            .where((r) => !r.isBaseline)
+            .map((r) => r.timestamp.toLocal()),
+        historyKnown: workouts.historyLoaded || history.isNotEmpty);
     final monthLabel = DateFormat('MMMM yyyy').format(now);
     final minutes = (month.totalSeconds / 60).round();
     final featured = MonthlyWrap.featuredMonth(now);
@@ -671,12 +885,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _metric(
           id: 'home-monthly-time',
           icon: Icons.schedule_rounded,
+          // Minutes up to an hour, then hours and minutes: "1h 15m".
           value: month.timedWorkouts == 0
               ? '—'
               : minutes < 1
                   ? '<1'
-                  : '$minutes',
-          label: 'min',
+                  : minutes < 60
+                      ? '$minutes'
+                      : minutes % 60 == 0
+                          ? '${minutes ~/ 60}h'
+                          : '${minutes ~/ 60}h ${minutes % 60}m',
+          label: month.timedWorkouts > 0 && minutes >= 60 ? '' : 'min',
           accent: Colors.white,
           tint: AppColors.ink,
           onTap: () => showWorkouts(time: true)),
@@ -701,28 +920,14 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('Hello,',
-                            style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w400,
-                                color: _colors.onSurface)),
-                        Text(
-                            displayName?.isNotEmpty == true
-                                ? '$displayName!'
-                                : 'Ready to train?',
-                            style: const TextStyle(
-                                fontSize: 24,
-                                height: 1.2,
-                                fontWeight: FontWeight.w500)),
-                      ])),
+                      child: _greeting(greeting, firstName,
+                          ready: workouts.historyLoaded || history.isNotEmpty)),
                   const SizedBox(width: 8),
                   IconButton(
-                      tooltip: 'Search exercises',
-                      onPressed: () => _push(const LibraryScreen()),
-                      icon: const Icon(Icons.search_rounded),
+                      key: const ValueKey('home-settings'),
+                      tooltip: 'Settings',
+                      onPressed: () => _push(const SettingsScreen()),
+                      icon: const Icon(Icons.settings_outlined),
                       style: IconButton.styleFrom(
                           backgroundColor: _panel,
                           minimumSize: const Size(48, 48))),
@@ -746,7 +951,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   _wrapCard(wrapMonth),
                   const SizedBox(height: 14),
                 ],
-                _weeklyProgress(progress),
+                _weeklyProgress(progress,
+                    steps: _healthShown ? _stepsTile(user?.uid, now) : null),
                 const SizedBox(height: 4),
                 Wrap(
                     alignment: WrapAlignment.spaceBetween,

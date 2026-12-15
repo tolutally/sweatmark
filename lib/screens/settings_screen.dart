@@ -8,6 +8,7 @@ import '../services/apple_health_service.dart';
 import '../state/auth_notifier.dart';
 import '../widgets/delete_account_link.dart';
 import '../state/settings_notifier.dart';
+import '../services/tip_service.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -377,6 +378,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: (on) =>
                         _save(() => settings.setHapticFeedbackEnabled(on)),
                   ),
+                  const SizedBox(height: 12),
+                  _panel(
+                      Semantics(
+                        button: true,
+                        child: InkWell(
+                          key: const ValueKey('show-tips-again'),
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () async {
+                            await TipService.instance.reset();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(const SnackBar(
+                                  content: Text('Tips will show again')));
+                          },
+                          child: Row(children: [
+                            _iconBadge(
+                                Icons.auto_awesome_rounded,
+                                AppColors.ink,
+                                AppColors.lime.withValues(alpha: .45)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Show tips again',
+                                        style: type.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                        'Bring back the small hints in workouts.',
+                                        style: type.bodySmall?.copyWith(
+                                            color: _captionColor,
+                                            fontSize: 12)),
+                                  ]),
+                            ),
+                            Icon(Icons.refresh_rounded,
+                                size: 18, color: colors.onSurfaceVariant),
+                          ]),
+                        ),
+                      ),
+                      color: colors.surface,
+                      padding: 12,
+                      radius: 20),
                   if (_health.isAvailable) ...[
                     const SizedBox(height: 12),
                     _preference(
