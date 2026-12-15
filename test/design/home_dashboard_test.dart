@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,7 +93,8 @@ Future<void> _pumpDashboard(WidgetTester tester, DashboardWorkouts workouts,
     {ThemeData? theme,
     Size size = const Size(390, 844),
     double textScale = 1,
-    List<WorkoutTemplate> routines = const []}) async {
+    List<WorkoutTemplate> routines = const [],
+    HomeScreen home = const HomeScreen()}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -109,7 +114,7 @@ Future<void> _pumpDashboard(WidgetTester tester, DashboardWorkouts workouts,
                   textScaler: TextScaler.linear(textScale),
                   disableAnimations: true),
               child: child!),
-          home: const HomeScreen())));
+          home: home)));
   await tester.pumpAndSettle();
 }
 
@@ -139,7 +144,7 @@ void main() {
     await _pumpDashboard(tester, workouts, size: const Size(390, 1500));
     expect(find.text('2/3'), findsOneWidget);
     _expectMetric('workouts', '2');
-    _expectMetric('time', '75');
+    _expectMetric('time', '1h 15m');
     _expectMetric('prs', '1');
     expect(
         find.text('Upper body and accessory strength session'), findsWidgets);
@@ -166,7 +171,9 @@ void main() {
     await _pumpDashboard(tester, DashboardWorkouts([]));
     expect(find.text('Start workout'), findsOneWidget);
     expect(find.byTooltip('Profile'), findsOneWidget);
-    expect(find.byTooltip('Search exercises'), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(find.byTooltip('Search exercises'), findsNothing);
+    expect(find.byTooltip('Edit weekly goal'), findsNothing);
     _expectMetric('workouts', '0');
     _expectMetric('time', '—');
     _expectMetric('prs', '0');
@@ -183,6 +190,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('New routine'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('weekly card shows this week\'s steps from Apple Health',
+      (tester) async {
+    DateTime? asked;
+    await _pumpDashboard(tester, DashboardWorkouts([]),
+        home: HomeScreen(stepsReader: (uid, start) async {
+      asked = start;
+      return [8200, 10450, 6120, 9800, 4100, 0, 0];
+    }));
+    expect(find.text('steps this week'), findsOneWidget);
+    expect(find.text('38,670'), findsOneWidget);
+    expect(asked, weekStart(DateTime.now()), reason: 'from Monday');
+    expect(find.text('Connect Apple Health'), findsNothing);
+    expect(tester.takeException(), isNull);
+    if (const bool.fromEnvironment('CAPTURE_DESIGN')) {
+      await tester.runAsync(() async {
+        final image =
+            await (tester.renderObject(find.byType(RepaintBoundary).first)
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await File('${Directory.systemTemp.path}/home-steps.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
+      });
+    }
+  });
+
+  testWidgets('with Health off, the steps row asks to connect', (tester) async {
+    var connects = 0;
+    await _pumpDashboard(tester, DashboardWorkouts([]),
+        home: HomeScreen(
+            stepsReader: (uid, start) async => null,
+            healthConnect: (uid) async {
+              connects++;
+              return true;
+            }));
+    expect(find.text('Connect Apple Health'), findsOneWidget);
+    expect(find.text('steps this week'), findsNothing);
+    expect(connects, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no steps row where Apple Health is not available',
+      (tester) async {
+    await _pumpDashboard(tester, DashboardWorkouts([]));
+    expect(find.text('steps this week'), findsNothing);
+    expect(find.text('Connect Apple Health'), findsNothing);
   });
 
   testWidgets(
@@ -220,7 +275,7 @@ void main() {
           scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       _expectMetric('workouts', '2');
-      _expectMetric('time', '75');
+      _expectMetric('time', '1h 15m');
       _expectMetric('prs', '1');
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(

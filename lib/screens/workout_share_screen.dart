@@ -52,7 +52,7 @@ class WorkoutShareCard extends StatelessWidget {
   // Heights used to decide how many exercise rows fit. Text is laid out
   // unscaled (see [build]), so these hold on every phone.
   static const _rowHeight = 33.0;
-  static const _minGap = 10.0;
+  static const _minGap = 12.0;
 
   static Widget _dot(Color color, {double size = 6}) => Container(
       width: size,
@@ -115,6 +115,93 @@ class WorkoutShareCard extends StatelessWidget {
                 fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
                 color: primary ? AppColors.ink : const Color(0xFF4A4553))),
       );
+
+  static const _cardioHeight = 98.0;
+
+  static const _cardioSoft = Color(0xFFEDE6FF);
+
+  static Widget _cardioMetric(String value, String label,
+          {bool accent = false}) =>
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            height: 26,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  maxLines: 1,
+                  style: TextStyle(
+                      fontSize: 22,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      color: accent ? AppColors.lime : Colors.white)),
+            ),
+          ),
+          Text(label,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 10.5, color: _cardioSoft)),
+        ]),
+      );
+
+  /// Time, distance and heart rate of the cardio on the brand purple
+  /// gradient, with the first number in lime.
+  static Widget _cardioBlock(WorkoutResultCardio cardio) {
+    final metrics = [
+      if (cardio.timeLabel != null) (cardio.timeLabel!, 'cardio time'),
+      if (cardio.distanceLabel != null) (cardio.distanceLabel!, 'distance'),
+      if (cardio.reps > 0) ('${cardio.reps}', 'reps'),
+      if (cardio.averageHeartRate != null)
+        ('${cardio.averageHeartRate}', 'avg bpm'),
+    ];
+    final activities = cardio.activities.length > 2
+        ? '${cardio.activities.take(2).join(' · ')} +${cardio.activities.length - 2}'
+        : cardio.activities.join(' · ');
+    return Container(
+      height: _cardioHeight,
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      decoration: BoxDecoration(
+          gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [_purple, Color(0xFF8B6BE0), AppColors.lavender]),
+          borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 26,
+            height: 26,
+            decoration: const BoxDecoration(
+                color: AppColors.lime, shape: BoxShape.circle),
+            child: const Icon(Icons.directions_run_rounded,
+                size: 15, color: AppColors.ink),
+          ),
+          const SizedBox(width: 8),
+          const Text('Cardio',
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(activities,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 11, color: _cardioSoft)),
+          ),
+        ]),
+        const Spacer(),
+        Row(children: [
+          if (metrics.isEmpty)
+            _cardioMetric('Done', 'no time or distance saved', accent: true)
+          else
+            for (var i = 0; i < metrics.length; i++)
+              _cardioMetric(metrics[i].$1, metrics[i].$2, accent: i == 0),
+        ]),
+      ]),
+    );
+  }
 
   static const _sectionTitle = TextStyle(
       fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.ink);
@@ -186,7 +273,6 @@ class WorkoutShareCard extends StatelessWidget {
         DateFormat('EEE, MMM d, yyyy').format(data.workout.timestamp.toLocal());
     final volume = _volume(data.volumeLabel);
     final exercises = data.exerciseCount;
-    final top = data.topSet;
     final streak = data.streakWeeks;
     // Missing measurements are left out rather than shown as placeholders.
     final stats = [
@@ -199,9 +285,19 @@ class WorkoutShareCard extends StatelessWidget {
       if (volume != null)
         _stat(volume.$1, '${volume.$2} lifted'.trim(), AppColors.coral),
     ];
-    final muscles = [
-      for (final m in data.primaryMuscles) (m, true),
-      for (final m in data.secondaryMuscles) (m, false),
+    final cardio = data.cardio;
+    // The cardio block already shows a cardio top set, unless it was a PR.
+    final top = data.topSet == null ||
+            (cardio != null &&
+                !data.topSet!.isNewRecord &&
+                cardio.activities.contains(data.topSet!.exerciseName))
+        ? null
+        : data.topSet;
+    final muscleGroups = [
+      if (data.primaryMuscles.isNotEmpty)
+        ('Primary muscles worked', data.primaryMuscles, true),
+      if (data.secondaryMuscles.isNotEmpty)
+        ('Secondary muscles worked', data.secondaryMuscles, false),
     ];
 
     const padding = EdgeInsets.fromLTRB(16, 18, 16, 12);
@@ -209,19 +305,34 @@ class WorkoutShareCard extends StatelessWidget {
 
     // How many exercise rows fit once every other section is placed with
     // its smallest gap; the rest become "+N more".
-    var fixed = padding.vertical + 70 + 49; // header, stats
+    var fixed = padding.vertical + 76 + 54; // header, stats
     var sections = 2;
     if (top != null) {
-      fixed += 46;
+      fixed += 51;
       sections++;
     }
-    if (muscles.isNotEmpty) {
-      final lines = _chipLines(muscles.map((m) => m.$1).toList(), inner);
-      fixed += 20 + lines * 22 + (lines - 1) * 5;
+    if (cardio != null) {
+      fixed += _cardioHeight;
       sections++;
     }
-    final rows = data.exercises;
-    fixed += 19 + 4 + 25; // list title, list padding, footer
+    if (muscleGroups.isNotEmpty) {
+      for (final (_, muscles, _) in muscleGroups) {
+        final lines = _chipLines(muscles, inner);
+        fixed += 24 + lines * 24 + (lines - 1) * 5;
+      }
+      fixed += (muscleGroups.length - 1) * 8;
+      sections++;
+    }
+    // Cardio is in its own block, so the list is the rest; a cardio-only
+    // workout still lists its activities.
+    final others = cardio == null
+        ? data.exercises
+        : [
+            for (final row in data.exercises)
+              if (!cardio.activities.contains(row.name)) row
+          ];
+    final rows = others.isEmpty ? data.exercises : others;
+    fixed += rows.isEmpty ? 25 : 19 + 4 + 25; // list title, padding, footer
     fixed += sections * _minGap;
     var shown = math.max(0, ((size.height - fixed) / _rowHeight).floor());
     if (shown < rows.length) {
@@ -229,7 +340,6 @@ class WorkoutShareCard extends StatelessWidget {
     }
     shown = math.min(shown, rows.length);
     final hidden = rows.length - shown;
-
     final card = Container(
       width: size.width,
       height: size.height,
@@ -369,47 +479,53 @@ class WorkoutShareCard extends StatelessWidget {
                   ),
                 ]),
               ),
-            if (muscles.isNotEmpty)
+            if (cardio != null) _cardioBlock(cardio),
+            if (muscleGroups.isNotEmpty)
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Muscles worked', style: _sectionTitle),
-                const SizedBox(height: 6),
-                Wrap(spacing: 5, runSpacing: 5, children: [
-                  for (final (muscle, primary) in muscles)
-                    _chip(muscle, primary: primary),
-                ]),
+                for (var i = 0; i < muscleGroups.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  Text(muscleGroups[i].$1, style: _sectionTitle),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 5, runSpacing: 5, children: [
+                    for (final muscle in muscleGroups[i].$2)
+                      _chip(muscle, primary: muscleGroups[i].$3),
+                  ]),
+                ],
               ]),
             // The exercises, with the footer straight under them.
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Exercises', style: _sectionTitle),
-              const SizedBox(height: 5),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
-                decoration: BoxDecoration(
-                    color: _panel, borderRadius: BorderRadius.circular(12)),
-                child: Column(children: [
-                  for (var i = 0; i < shown; i++) ...[
-                    if (i > 0) Container(height: 1, color: _line),
-                    _exerciseRow(rows[i],
-                        top: top != null && rows[i].name == top.exerciseName),
-                  ],
-                  if (hidden > 0) ...[
-                    if (shown > 0) Container(height: 1, color: _line),
-                    SizedBox(
-                      height: 22,
-                      child: Center(
-                        child: Text(
-                            hidden == 1
-                                ? '+1 more exercise'
-                                : '+$hidden more exercises',
-                            style:
-                                const TextStyle(fontSize: 11, color: _muted)),
+              if (rows.isNotEmpty) ...[
+                const Text('Exercises', style: _sectionTitle),
+                const SizedBox(height: 5),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: _panel, borderRadius: BorderRadius.circular(12)),
+                  child: Column(children: [
+                    for (var i = 0; i < shown; i++) ...[
+                      if (i > 0) Container(height: 1, color: _line),
+                      _exerciseRow(rows[i],
+                          top: top != null && rows[i].name == top.exerciseName),
+                    ],
+                    if (hidden > 0) ...[
+                      if (shown > 0) Container(height: 1, color: _line),
+                      SizedBox(
+                        height: 22,
+                        child: Center(
+                          child: Text(
+                              hidden == 1
+                                  ? '+1 more exercise'
+                                  : '+$hidden more exercises',
+                              style:
+                                  const TextStyle(fontSize: 11, color: _muted)),
+                        ),
                       ),
-                    ),
-                  ],
-                ]),
-              ),
-              const SizedBox(height: 10),
+                    ],
+                  ]),
+                ),
+                const SizedBox(height: 10),
+              ],
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Text('Tracked with',
                     style: TextStyle(fontSize: 11, color: _muted)),

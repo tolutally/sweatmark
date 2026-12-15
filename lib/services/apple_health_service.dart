@@ -205,6 +205,42 @@ class AppleHealthService {
     );
   }
 
+  /// Steps for each of [days] local days from [start], for the Home week
+  /// tile. Null when Health is off or reading was not asked for; a day with
+  /// nothing recorded is 0.
+  Future<List<int>?> readDailySteps(String? uid, DateTime start,
+      {int days = 7}) async {
+    if (!await canRead(uid)) return null;
+    final first = DateTime(start.year, start.month, start.day);
+    final counts = List.filled(days, 0);
+    try {
+      await _health.configure();
+      // Daily statistics count overlapping iPhone and Watch steps once.
+      final points = await _health.getHealthIntervalDataFromTypes(
+          startDate: first,
+          endDate: DateTime(first.year, first.month, first.day + days),
+          types: const [HealthDataType.STEPS],
+          interval: 86400);
+      for (final point in points) {
+        final value = point.value;
+        if (value is! NumericHealthValue) continue;
+        final middle = point.dateFrom
+            .add(point.dateTo.difference(point.dateFrom) ~/ 2)
+            .toLocal();
+        final day = DateTime(middle.year, middle.month, middle.day)
+            .difference(first)
+            .inHours;
+        // Hours, rounded to days, so a daylight-saving day still lands.
+        final index = (day / 24).round();
+        if (index < 0 || index >= days) continue;
+        counts[index] += value.numericValue.round();
+      }
+    } catch (error) {
+      debugPrint('Apple Health daily steps skipped: $error');
+    }
+    return counts;
+  }
+
   /// Saves one finished workout, at most once. Never throws: a Health
   /// failure must not affect the saved workout.
   Future<void> saveWorkout(String? uid, WorkoutLog workout) async {

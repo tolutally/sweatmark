@@ -5,8 +5,9 @@ import 'exercise_model.dart';
 /// end, never both speed and distance.
 enum CardioMachine { treadmill, bike, rower, stairs, elliptical, other }
 
-/// What a session card asks for beyond time.
-enum CardioField { distance, incline, level, calories }
+/// What a session card asks for beyond time. Pace is worked out from time
+/// and distance, never typed.
+enum CardioField { distance, incline, level, calories, pace }
 
 extension CardioMachineInfo on CardioMachine {
   /// Fields in the order the machine's screen usually shows them.
@@ -14,7 +15,7 @@ extension CardioMachineInfo on CardioMachine {
         CardioMachine.treadmill => const [
             CardioField.distance,
             CardioField.incline,
-            CardioField.calories
+            CardioField.pace
           ],
         CardioMachine.bike => const [
             CardioField.distance,
@@ -30,10 +31,7 @@ extension CardioMachineInfo on CardioMachine {
             CardioField.level,
             CardioField.calories
           ],
-        CardioMachine.other => const [
-            CardioField.distance,
-            CardioField.calories
-          ],
+        CardioMachine.other => const [CardioField.distance, CardioField.pace],
       };
 
   /// Rowers count metres whatever the app's distance unit.
@@ -89,6 +87,23 @@ class CardioPace {
     final speedLabel = '${speed.toStringAsFixed(1)} ${miles ? 'mph' : 'km/h'}';
     if (machine == CardioMachine.bike) return speedLabel;
     return '${_clock(seconds / distance)} /$unit · $speedLabel';
+  }
+
+  /// Time per km or mile, like "9:40". Null without both time and distance.
+  static String? perUnit(int? seconds, double? distanceKm,
+      {required bool miles}) {
+    if (seconds == null || seconds <= 0) return null;
+    if (distanceKm == null || distanceKm <= 0) return null;
+    final distance = miles ? distanceKm / 1.609344 : distanceKm;
+    return _clock(seconds / distance);
+  }
+
+  /// Average speed like "6.2 mph". Null without both time and distance.
+  static String? speedLabel(int? seconds, double? distanceKm,
+      {required bool miles}) {
+    final speed = CardioPace.speed(seconds, distanceKm, miles: miles);
+    if (speed == null) return null;
+    return '${speed.toStringAsFixed(1)} ${miles ? 'mph' : 'km/h'}';
   }
 
   /// Average speed in the person's unit per hour, for storing on the set.

@@ -9,10 +9,12 @@ import '../models/user_settings.dart';
 import '../models/workout_model.dart';
 import '../state/settings_notifier.dart';
 import '../state/workout_notifier.dart';
+import '../services/tip_service.dart';
 import '../theme/app_theme.dart';
 import 'cardio_details_button.dart';
 import 'duration_editor.dart';
 import 'keyboard_done_bar.dart';
+import 'micro_tip.dart';
 
 /// One cardio session (treadmill, bike, rower…) instead of strength sets:
 /// a stopwatch, then the numbers the machine shows at the end. Pace, speed
@@ -112,6 +114,8 @@ class _CardioSessionCardState extends State<CardioSessionCard> {
         return _number(set.resistance);
       case CardioField.calories:
         return _number(set.calories);
+      case CardioField.pace:
+        return '';
     }
   }
 
@@ -163,6 +167,8 @@ class _CardioSessionCardState extends State<CardioSessionCard> {
           set.resistance = int.tryParse(value);
         case CardioField.calories:
           set.calories = int.tryParse(value);
+        case CardioField.pace:
+          break;
       }
       set.speed = CardioPace.speed(set.durationSeconds, _km(set),
           miles: set.distanceUnit == 'mi');
@@ -177,6 +183,7 @@ class _CardioSessionCardState extends State<CardioSessionCard> {
 
   Future<void> _editTime(WorkoutNotifier notifier) async {
     hideKeyboard();
+    TipService.instance.dismiss(Tips.cardioTime);
     if (notifier.isCardioRunning(_id)) notifier.stopCardio(_id);
     final seconds = await showDurationEditor(
         context, notifier.cardioSeconds(_id),
@@ -212,7 +219,51 @@ class _CardioSessionCardState extends State<CardioSessionCard> {
             unit: 'kcal',
             decimal: false
           ),
+        CardioField.pace => (
+            label: 'Pace',
+            unit: _miles ? '/mi' : '/km',
+            decimal: false
+          ),
       };
+
+  /// Pace, worked out from the time and distance; nothing to type.
+  Widget _paceCell(String? pace) {
+    final info = _fieldInfo(CardioField.pace);
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+          color: AppColors.lime.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(info.label,
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurfaceVariant)),
+        const SizedBox(height: 2),
+        Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(pace ?? '—',
+                    key: const ValueKey('cardio-pace-cell'),
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: pace == null
+                            ? colors.onSurfaceVariant
+                            : colors.onSurface)),
+              ),
+              Text(info.unit,
+                  style:
+                      TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
+            ]),
+      ]),
+    );
+  }
 
   Widget _fieldCell(CardioField field, WorkoutNotifier notifier) {
     final info = _fieldInfo(field);
@@ -303,6 +354,13 @@ class _CardioSessionCardState extends State<CardioSessionCard> {
             set.distanceUnit == 'mi' || (set.distanceUnit == null && _miles));
     final logged = set.isCompleted;
     final fields = _machine.fields;
+    final paceMiles =
+        set.distanceUnit == 'mi' || (set.distanceUnit == null && _miles);
+    final perUnit = CardioPace.perUnit(seconds, _km(set), miles: paceMiles);
+    // With a pace box, the line below only adds the speed.
+    final note = fields.contains(CardioField.pace)
+        ? CardioPace.speedLabel(seconds, _km(set), miles: paceMiles)
+        : pace;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -413,20 +471,36 @@ class _CardioSessionCardState extends State<CardioSessionCard> {
             ),
           ]),
         ),
+        const MicroTip(
+            id: Tips.cardioTime,
+            text: 'Tap the time to type in what the machine shows.',
+            inset: 10,
+            padding: EdgeInsets.only(top: 4)),
         const SizedBox(height: 10),
         Row(children: [
           for (var i = 0; i < fields.length; i++) ...[
             if (i > 0) const SizedBox(width: 8),
-            Expanded(child: _fieldCell(fields[i], notifier)),
+            Expanded(
+                child: fields[i] == CardioField.pace
+                    ? _paceCell(perUnit)
+                    : _fieldCell(fields[i], notifier)),
           ],
         ]),
-        if (pace != null) ...[
+        if (fields.contains(CardioField.pace))
+          const MicroTip(
+              id: Tips.cardioPace,
+              text: 'Pace works itself out from time and distance.',
+              after: [Tips.cardioTime],
+              align: TipAlign.end,
+              inset: 26,
+              padding: EdgeInsets.only(top: 4)),
+        if (note != null) ...[
           const SizedBox(height: 10),
           Row(children: [
             Icon(Icons.speed_rounded, size: 16, color: colors.onSurfaceVariant),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(pace,
+              child: Text(note,
                   key: const ValueKey('cardio-pace'),
                   style: const TextStyle(
                       fontSize: 13.5, fontWeight: FontWeight.w600)),

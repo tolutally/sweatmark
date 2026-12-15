@@ -62,7 +62,10 @@ void main() {
     expect(of('Elliptical'), CardioMachine.elliptical);
     expect(of('Jumping Jacks'), CardioMachine.other);
     expect(CardioMachine.treadmill.fields,
-        [CardioField.distance, CardioField.incline, CardioField.calories]);
+        [CardioField.distance, CardioField.incline, CardioField.pace]);
+    expect(CardioMachine.other.fields, contains(CardioField.pace));
+    expect(CardioMachine.treadmill.fields,
+        isNot(contains(CardioField.calories)));
     expect(CardioMachine.stairs.fields, isNot(contains(CardioField.distance)));
   });
 
@@ -235,8 +238,10 @@ void main() {
     expect(find.text('Add Set'), findsNothing);
     expect(find.text('Distance'), findsOneWidget);
     expect(find.text('Incline'), findsOneWidget);
-    expect(find.text('Calories'), findsOneWidget);
+    expect(find.text('Pace'), findsOneWidget);
+    expect(find.text('Calories'), findsNothing);
     expect(find.text('mi'), findsOneWidget);
+    expect(find.text('/mi'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('cardio-start-stop')));
     await tester.pump();
@@ -250,13 +255,16 @@ void main() {
     expect(find.text('Logged'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('cardio-distance')), '3');
-    await tester.enterText(
-        find.byKey(const ValueKey('cardio-calories')), '320');
     await tester.pump();
-    expect(find.text('10:00 /mi · 6.0 mph'), findsOneWidget);
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('cardio-pace-cell')))
+            .data,
+        '10:00',
+        reason: '30 min for 3 mi');
+    expect(find.text('6.0 mph'), findsOneWidget);
     final set = notifier.currentWorkout!.exercises.single.sets.single;
-    expect((set.distance, set.distanceUnit, set.calories, set.speed),
-        (3.0, 'mi', 320, 6.0));
+    expect((set.distance, set.distanceUnit, set.speed), (3.0, 'mi', 6.0));
     expect(tester.takeException(), isNull);
     notifier.resetWorkout();
   });
