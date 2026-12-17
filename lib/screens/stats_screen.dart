@@ -854,9 +854,7 @@ class _StatsScreenState extends State<StatsScreen> {
         if (MonthlyStats.isCardio(exercise, catalog[exercise.exerciseId])) {
           continue;
         }
-        final count = exercise.sets
-            .where((s) => s.isCompleted && !s.isSuperSetRest)
-            .length;
+        final count = exercise.sets.where((s) => s.isWorkingSet).length;
         if (count == 0) continue;
         strength[exercise.exerciseId] = (
           name: exercise.exerciseName ??

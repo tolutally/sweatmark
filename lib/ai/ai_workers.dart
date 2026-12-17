@@ -92,6 +92,44 @@ class AiWorkers {
     _searches[key] = result;
     return result;
   }
+
+  static const _dripUnavailable =
+      'Drip can’t read that right now. Tap one instead?';
+
+  /// Reads what the person typed in one goal-setup [step] (`mainGoal`,
+  /// `weeklyWorkouts`, `bodyMetrics` or `activity`) and returns that step's
+  /// fields, each possibly null, plus `reply`: a short line from Drip.
+  /// Weights come back in kg and heights in cm. Show the values for the
+  /// person to confirm before saving. Throws [AiUnavailable] on any failure,
+  /// so the caller can fall back to its chips.
+  Future<Map<String, dynamic>> parseGoal(
+      {required String step,
+      required String text,
+      required String weightUnit,
+      required String distanceUnit,
+      String? name}) async {
+    final now = DateTime.now();
+    final today = '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final trimmed = text.trim();
+    final firstName = name?.trim().split(RegExp(r'\s+')).first ?? '';
+    try {
+      return await _run('goalCoach', {
+        'step': step,
+        'text': trimmed.length > 300 ? trimmed.substring(0, 300) : trimmed,
+        'weightUnit': weightUnit,
+        'distanceUnit': distanceUnit,
+        'today': today,
+        if (firstName.isNotEmpty)
+          'name':
+              firstName.length > 40 ? firstName.substring(0, 40) : firstName,
+      });
+    } catch (error) {
+      debugPrint('Goal coach failed: $error');
+      throw const AiUnavailable(_dripUnavailable);
+    }
+  }
 }
 
 /// AI couldn't answer; [message] is safe to show.

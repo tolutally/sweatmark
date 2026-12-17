@@ -8,7 +8,10 @@ import '../services/apple_health_service.dart';
 import '../state/auth_notifier.dart';
 import '../widgets/delete_account_link.dart';
 import '../state/settings_notifier.dart';
+import '../models/user_goals.dart';
 import '../services/tip_service.dart';
+import '../widgets/drip.dart';
+import '../widgets/goal_setup_host.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -78,6 +81,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? Duration.zero
             : const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic);
+  }
+
+  String _goalSummary(UserGoals g) {
+    final parts = [
+      if (g.mainGoal != null) g.mainGoal!.label,
+      if (g.dailySteps != null)
+        '${(g.dailySteps! / 1000).toStringAsFixed(g.dailySteps! % 1000 == 0 ? 0 : 1)}k steps',
+      if (g.weeklyCardioMinutes != null && g.weeklyCardioMinutes! > 0)
+        '${g.weeklyCardioMinutes} min cardio',
+      if (g.bodyWeightKg != null || g.heightCm != null) 'Body numbers saved',
+    ];
+    return parts.isEmpty
+        ? 'Tell Drip what you’re training for.'
+        : parts.join(' · ');
+  }
+
+  /// The goal steps, each opening the same screen as onboarding, filled in.
+  void _showGoals(BuildContext context) {
+    const labels = {
+      SetupStep.mainGoal: ('Main goal', Icons.flag_rounded),
+      SetupStep.weeklyWorkouts: ('Workouts a week', Icons.event_repeat_rounded),
+      SetupStep.bodyMetrics: ('Body numbers', Icons.monitor_weight_outlined),
+      SetupStep.activity: ('Steps and cardio', Icons.directions_walk_rounded),
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Row(children: [
+              Drip(size: 44),
+              SizedBox(width: 10),
+              Expanded(
+                  child: Text('Your goals',
+                      style: TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w600))),
+            ]),
+          ),
+          for (final step in SetupStep.values)
+            ListTile(
+              key: ValueKey('settings-goal-${step.name}'),
+              leading: Icon(labels[step]!.$2),
+              title: Text(labels[step]!.$1),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                openSetupStep(context, step, fromReminder: false);
+              },
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
   }
 
   Widget _panel(Widget child,
@@ -378,6 +436,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: (on) =>
                         _save(() => settings.setHapticFeedbackEnabled(on)),
                   ),
+                  const SizedBox(height: 12),
+                  _panel(
+                      Semantics(
+                        button: true,
+                        child: InkWell(
+                          key: const ValueKey('settings-goals'),
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _showGoals(context),
+                          child: Row(children: [
+                            _iconBadge(Icons.flag_rounded, AppColors.ink,
+                                AppColors.paleLavender),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Your goals',
+                                        style: type.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                        _goalSummary(
+                                            settings.userSettings.goals),
+                                        maxLines: 2,
+                                        style: type.bodySmall?.copyWith(
+                                            color: _captionColor,
+                                            fontSize: 12)),
+                                  ]),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                size: 18, color: colors.onSurfaceVariant),
+                          ]),
+                        ),
+                      ),
+                      color: colors.surface,
+                      padding: 12,
+                      radius: 20),
                   const SizedBox(height: 12),
                   _panel(
                       Semantics(

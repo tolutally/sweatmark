@@ -1,0 +1,169 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/user_goals.dart';
+import '../screens/goal_setup_screen.dart';
+import '../services/apple_health_service.dart';
+import '../services/goal_setup.dart';
+import '../services/notification_service.dart';
+import '../state/auth_notifier.dart';
+import '../state/settings_notifier.dart';
+import '../state/workout_notifier.dart';
+
+final bool _notificationsAvailable =
+    !Platform.environment.containsKey('FLUTTER_TEST');
+
+/// Saved workouts that count for goal setup.
+int setupWorkoutCount(WorkoutNotifier workouts) => workouts.workoutHistory
+    .where((w) =>
+        !w.isTestData &&
+        w.exercises.any((e) => e.sets.any((s) => s.isWorkingSet)))
+    .length;
+
+/// "Fill from Apple Health" for the body step, or null where there's no
+/// Health on this device.
+BodyMetricsReader? healthBodyReader(BuildContext context) {
+  final health = AppleHealthService.instance;
+  if (!health.isAvailable) return null;
+  final uid = context.read<AuthNotifier?>()?.user?.uid;
+  return () async {
+    final m = await health.readBodyMetrics(uid);
+    if (m == null) return null;
+    return (
+      weightKg: m.bodyWeightKg,
+      heightCm: m.heightCm,
+      birthYear: m.birthYear,
+      sex: BodySex.named(m.sex),
+    );
+  };
+}
+
+/// Opens a goal step as a sheet. From the Home card or a reminder, the other
+/// open steps follow it, so Skip or Next moves straight on; from Settings
+/// it's just that one step, to edit.
+Future<void> openSetupStep(BuildContext context, SetupStep step,
+    {bool fromReminder = true}) {
+  var steps = [step];
+  if (fromReminder) {
+    final open = GoalSetup.open(
+        context.read<SettingsNotifier>().userSettings.goals,
+        workouts: setupWorkoutCount(context.read<WorkoutNotifier>()),
+        now: DateTime.now());
+    steps = [step, ...open.where((s) => s != step)];
+  }
+  return showGoalSetup(context,
+      steps: steps,
+      fromReminder: fromReminder,
+      healthReader: healthBodyReader(context));
+}
+
+/// Runs goal setup in the background of the signed-in app: shows the first
+/// two steps once after sign-up, marks later steps due as workouts come in,
+/// keeps Drip's reminders scheduled, and opens a step when one is tapped.
+class GoalSetupHost extends StatefulWidget {
+  final Widget child;
+  const GoalSetupHost({super.key, required this.child});
+
+  @override
+  State<GoalSetupHost> createState() => _GoalSetupHostState();
+}
+
+class _GoalSetupHostState extends State<GoalSetupHost> {
+  StreamSubscription<String>? _taps;
+  SettingsNotifier? _settings;
+  WorkoutNotifier? _workouts;
+  bool _ready = false;
+  bool _welcomed = false;
+  String? _planned;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final settings = _settings = context.read<SettingsNotifier>();
+      final workouts = _workouts = context.read<WorkoutNotifier>();
+      if (_notificationsAvailable) {
+        final service = NotificationService();
+        _taps = service.taps.listen(_open);
+        service.launchPayload().then(_open).catchError((_) {});
+      }
+      settings.addListener(_queue);
+      workouts.addListener(_queue);
+      try {
+        await workouts.ready;
+      } catch (_) {}
+      if (!mounted) return;
+      _ready = true;
+      _sync();
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _taps?.cancel();
+    _settings?.removeListener(_queue);
+    _workouts?.removeListener(_queue);
+    super.dispose();
+  }
+
+  void _open(String? payload) {
+    final step = SetupReminder.stepOf(payload);
+    if (step == null || !mounted) return;
+    final goals = context.read<SettingsNotifier>().userSettings.goals;
+    if (goals.step(step).status.finished) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    openSetupStep(context, step);
+  }
+
+  void _queue() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), _sync);
+  }
+
+  Future<void> _sync() async {
+    final settings = _settings, workouts = _workouts;
+    if (!mounted || !_ready || settings == null || workouts == null) return;
+    if (!settings.userSettingsLoaded || !workouts.historyLoaded) return;
+    final now = DateTime.now();
+    final count = setupWorkoutCount(workouts);
+    final goals = settings.userSettings.goals;
+
+    // First sign-in: the first two steps, full screen, once.
+    if (!_welcomed && GoalSetup.showWelcome(goals, workouts: count)) {
+      _welcomed = true;
+      await settings
+          .setGoals(GoalSetup.stamp(goals, workouts: count, now: now));
+      if (!mounted || workouts.isWorkoutActive) return;
+      await showGoalSetup(context,
+          steps: const [SetupStep.mainGoal, SetupStep.weeklyWorkouts],
+          welcome: true);
+      return;
+    }
+
+    final stamped = GoalSetup.stamp(goals, workouts: count, now: now);
+    if (!identical(stamped, goals)) {
+      await settings.setGoals(stamped);
+      return; // The change comes back through the listener.
+    }
+
+    if (!_notificationsAvailable) return;
+    final plan = GoalSetup.plan(goals, now: now);
+    final key = plan.map((r) => '${r.id}@${r.at}').join(',');
+    if (key == _planned) return;
+    _planned = key;
+    try {
+      await NotificationService().scheduleSetupReminders(plan);
+    } catch (error) {
+      debugPrint('Could not schedule setup reminders: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

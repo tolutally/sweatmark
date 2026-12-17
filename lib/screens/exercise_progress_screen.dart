@@ -29,14 +29,14 @@ class ExerciseProgressScreen extends StatelessWidget {
             w.exercises.any((e) =>
                 ExerciseCatalog.sameExercise(e.exerciseId, exerciseId,
                     nameA: e.exerciseName) &&
-                e.sets.any((s) => s.isCompleted && !s.isSuperSetRest)))
+                e.sets.any((s) => s.isWorkingSet)))
         .toList()
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     List<WorkoutSet> sets(WorkoutLog w) => w.exercises
         .where((e) => ExerciseCatalog.sameExercise(e.exerciseId, exerciseId,
             nameA: e.exerciseName))
         .expand((e) => e.sets)
-        .where((s) => s.isCompleted && !s.isSuperSetRest)
+        .where((s) => s.isWorkingSet)
         .toList();
     final best = PRService.bestSet(history.expand(sets));
     final chart = history.reversed
@@ -382,7 +382,7 @@ class PreviousSets extends StatelessWidget {
           .where((e) => ExerciseCatalog.sameExercise(e.exerciseId, exerciseId,
               nameA: e.exerciseName))
           .expand((e) => e.sets.map((s) => (e, s)))
-          .where((p) => p.$2.isCompleted && !p.$2.isSuperSetRest)
+          .where((p) => p.$2.isWorkingSet)
           .toList();
       if (sets.isEmpty) continue;
       latest = workout;

@@ -292,9 +292,7 @@ class WorkoutDetailScreen extends StatelessWidget {
   }
 
   static List<WorkoutSet> _completed(WorkoutExerciseLog exercise) =>
-      exercise.sets
-          .where((set) => set.isCompleted && !set.isSuperSetRest)
-          .toList();
+      exercise.sets.where((set) => set.isWorkingSet).toList();
 
   @override
   Widget build(BuildContext context) {

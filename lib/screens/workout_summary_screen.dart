@@ -74,8 +74,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       id: exercise.exerciseId,
                       name: exercise.displayName,
                       targetSets: exercise.sets
-                          .where(
-                              (set) => set.isCompleted && !set.isSuperSetRest)
+                          .where((set) => set.isWorkingSet)
                           .length
                           .clamp(1, 100),
                     ))

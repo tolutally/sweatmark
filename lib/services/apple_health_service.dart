@@ -35,6 +35,16 @@ class AppleHealthService {
     HealthDataAccess.READ,
   ];
 
+  /// Read only by [readBodyMetrics], asked for when the person taps to pull
+  /// body metrics, never with [_types]. Birth date and sex are HealthKit
+  /// characteristics.
+  static const _bodyTypes = [
+    HealthDataType.WEIGHT,
+    HealthDataType.HEIGHT,
+    HealthDataType.BIRTH_DATE,
+    HealthDataType.GENDER,
+  ];
+
   /// Workouts from these sources are SweatMark's own copies, already counted
   /// in Stats from the logged workout.
   static const ownSourceIds = {'com.peniwyse.sweatmark.ios001'};
@@ -241,6 +251,73 @@ class AppleHealthService {
     return counts;
   }
 
+  /// Walking and running distance in metres from [start] to [end], for the
+  /// Home week tile. Null when Health is off or nothing could be read.
+  Future<double?> readDistance(
+      String? uid, DateTime start, DateTime end) async {
+    if (!await canRead(uid) || !end.isAfter(start)) return null;
+    try {
+      await _health.configure();
+      // Daily statistics count overlapping iPhone and Watch samples once.
+      final points = await _health.getHealthIntervalDataFromTypes(
+          startDate: start,
+          endDate: end,
+          types: const [HealthDataType.DISTANCE_WALKING_RUNNING],
+          interval: 86400);
+      var metres = 0.0;
+      for (final point in points) {
+        final value = point.value;
+        if (value is! NumericHealthValue) continue;
+        final number = value.numericValue.toDouble();
+        if (number.isFinite && number > 0) metres += number;
+      }
+      return metres;
+    } catch (error) {
+      debugPrint('Apple Health distance skipped: $error');
+      return null;
+    }
+  }
+
+  /// Body metrics for goal setup: the latest weight and height, plus birth
+  /// year and biological sex when set in Health. Asks to read these only
+  /// when called (after the person taps "Pull from Apple Health"), never
+  /// with the workout and movement request. Null when Health is off, unavailable,
+  /// reading was refused or nothing is recorded. iOS never says whether reading
+  /// was allowed; a refusal just reads as nothing found.
+  Future<HealthBodyMetrics?> readBodyMetrics(String? uid) async {
+    if (!await isEnabled(uid)) return null;
+    try {
+      await _health.configure();
+      final asked = await _health.requestAuthorization(_bodyTypes,
+          permissions: List.filled(_bodyTypes.length, HealthDataAccess.READ));
+      if (!asked) return null;
+    } catch (error) {
+      debugPrint('Apple Health body access failed: $error');
+      return null;
+    }
+    final now = DateTime.now();
+    // Each read on its own, so one failing type does not lose the others.
+    Future<num?> read(HealthDataType type, DateTime from) async {
+      try {
+        final points = await _health.getHealthDataFromTypes(
+            types: [type], startTime: from, endTime: now);
+        return HealthBodyMetrics.latestValue(points);
+      } catch (error) {
+        debugPrint('Apple Health ${type.name} skipped: $error');
+        return null;
+      }
+    }
+
+    final since = DateTime(now.year - 10, now.month, now.day);
+    return HealthBodyMetrics.fromReadings(
+      weightKg: await read(HealthDataType.WEIGHT, since),
+      heightMeters: await read(HealthDataType.HEIGHT, since),
+      birthSeconds: await read(HealthDataType.BIRTH_DATE, since),
+      sexCode: await read(HealthDataType.GENDER, since),
+      now: now,
+    );
+  }
+
   /// Saves one finished workout, at most once. Never throws: a Health
   /// failure must not affect the saved workout.
   Future<void> saveWorkout(String? uid, WorkoutLog workout) async {
@@ -290,4 +367,92 @@ class AppleHealthService {
     }
     return meters > 0 ? meters.round() : null;
   }
+}
+
+/// Body metrics read from Apple Health for goal setup. Every field is
+/// optional: people often have a weight but no height, or no birth date.
+@immutable
+class HealthBodyMetrics {
+  const HealthBodyMetrics(
+      {this.bodyWeightKg, this.heightCm, this.birthYear, this.sex});
+
+  final double? bodyWeightKg;
+  final double? heightCm;
+  final int? birthYear;
+
+  /// `female`, `male` or `other`; null when not set in Health.
+  final String? sex;
+
+  /// Builds metrics from raw Health values: weight in kg, height in meters,
+  /// birth date as seconds since 1970 and HealthKit's biological sex code
+  /// (0 not set, 1 female, 2 male, 3 other). The plugin reports a missing
+  /// characteristic as 0, so 0 means unknown. Values outside a human range
+  /// are dropped. Null when nothing usable is left.
+  static HealthBodyMetrics? fromReadings({
+    num? weightKg,
+    num? heightMeters,
+    num? birthSeconds,
+    num? sexCode,
+    DateTime? now,
+  }) {
+    final year = (now ?? DateTime.now()).year;
+    final weight = weightKg != null &&
+            weightKg.isFinite &&
+            weightKg >= 20 &&
+            weightKg <= 400
+        ? _round1(weightKg * 1.0)
+        : null;
+    final heightCm = heightMeters != null && heightMeters.isFinite
+        ? heightMeters * 100
+        : null;
+    final height = heightCm != null && heightCm >= 50 && heightCm <= 275
+        ? _round1(heightCm)
+        : null;
+    int? birthYear;
+    if (birthSeconds != null && birthSeconds.isFinite && birthSeconds != 0) {
+      // HealthKit gives local midnight of the birthday, so read it locally;
+      // in UTC a 1 January birthday east of Greenwich would be a year early.
+      final born =
+          DateTime.fromMillisecondsSinceEpoch((birthSeconds * 1000).round());
+      if (born.year >= 1900 && born.year <= year) birthYear = born.year;
+    }
+    final sex = switch (sexCode?.round()) {
+      1 => 'female',
+      2 => 'male',
+      3 => 'other',
+      _ => null,
+    };
+    if (weight == null && height == null && birthYear == null && sex == null) {
+      return null;
+    }
+    return HealthBodyMetrics(
+        bodyWeightKg: weight, heightCm: height, birthYear: birthYear, sex: sex);
+  }
+
+  /// The numeric value of the most recent point, or null when there is none.
+  static num? latestValue(List<HealthDataPoint> points) {
+    HealthDataPoint? latest;
+    for (final point in points) {
+      if (point.value is! NumericHealthValue) continue;
+      if (latest == null || point.dateTo.isAfter(latest.dateTo)) latest = point;
+    }
+    return (latest?.value as NumericHealthValue?)?.numericValue;
+  }
+
+  static double _round1(num value) => (value * 10).round() / 10;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HealthBodyMetrics &&
+      other.bodyWeightKg == bodyWeightKg &&
+      other.heightCm == heightCm &&
+      other.birthYear == birthYear &&
+      other.sex == sex;
+
+  @override
+  int get hashCode => Object.hash(bodyWeightKg, heightCm, birthYear, sex);
+
+  @override
+  String toString() =>
+      'HealthBodyMetrics(\$bodyWeightKg kg, \$heightCm cm, \$birthYear, \$sex)';
 }

@@ -17,6 +17,7 @@ app: AiWorkers.instance.searchExercises("pec deck")
 | Worker | Model | What it does |
 | --- | --- | --- |
 | `exerciseSearch` | `claude-haiku-5-5`, effort `low` | Maps slang, machine names and descriptions to library exercise IDs, or suggests a custom exercise. Only real library IDs are returned. |
+| `goalCoach` | `claude-haiku-5-5`, effort `low` | Reads what someone typed in one goal-setup step (main goal, workouts per week, body details, activity) and returns that step's fields plus a short line from Drip. Values out of range are dropped; the person confirms before saving. |
 
 ## Adding a worker
 
