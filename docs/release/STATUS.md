@@ -126,3 +126,11 @@ Personal testing internal group created with automatic distribution disabled; on
 - Signed archive build/ios/archive/SweatMark-18.xcarchive, 1.5.0 (18). Uploaded with `xcodebuild -exportArchive` (destination upload); usual missing-dSYM warnings for gRPC frameworks.
 - Apple processing completed. Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note, testers notified; beta review approved at once. Status: Testing, expires in 90 days.
 - Not yet checked on a real device: steps tile with real Health data, cardio micro tips.
+
+## December 17, 2026 — Goal setup with Drip / 1.5.0 (19)
+
+- Contents: goal setup in small steps with Drip, the sweat-drop guide (main goal and weekly workouts after sign-up, body numbers after the first workout, steps and cardio later), tap a choice or type it in plain words; Skip moves to the next step; "Don't ask again" shows a popup pointing to Settings > Your goals; Home "Finish your setup" card and push reminders on days 1, 3, 7 and 14. Body numbers can be filled from Apple Health and are saved to the account (Health permission text updated). Warm-up sets no longer count as working sets. Home steps tile shows weekly distance, coloured bars and a step-goal line.
+- 336 Flutter tests and 27 functions tests passed. Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-19.xcarchive verified as 1.5.0 (19).
+- Upload blocked: `xcodebuild -exportArchive` reports that App Store Connect access for the team is required; the Apple account in Xcode > Settings > Accounts needs signing in again. Retry the export once signed in.
+- The goalCoach AI worker is not deployed yet, so typed answers fall back to "tap one instead"; tap choices work.
