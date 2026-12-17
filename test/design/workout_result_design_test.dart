@@ -45,6 +45,8 @@ class _Settings extends Settings {
   @override
   String get distanceSuffix => 'km';
   @override
+  bool get userSettingsLoaded => true;
+  @override
   UserSettings get userSettings => const UserSettings(
       weightUnit: WeightUnit.kg, distanceUnit: DistanceUnit.kilometers);
 }

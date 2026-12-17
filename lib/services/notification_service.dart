@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
 
+import 'goal_setup.dart';
 import 'wrap_reminders.dart';
 
 /// Background message handler - must be top-level function
@@ -283,6 +284,40 @@ class NotificationService {
             'General',
             importance: Importance.high,
             priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentList: true,
+            presentBadge: false,
+            presentSound: true,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: reminder.payload,
+      );
+    }
+  }
+
+  /// Replaces every scheduled goal-setup reminder with [reminders].
+  Future<void> scheduleSetupReminders(List<SetupReminder> reminders) async {
+    for (final id in GoalSetup.allIds) {
+      await _localNotifications.cancel(id);
+    }
+    for (final reminder in reminders) {
+      await _localNotifications.zonedSchedule(
+        reminder.id,
+        reminder.title,
+        reminder.body,
+        tz.TZDateTime.from(reminder.at, tz.local),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _reminderChannelId,
+            'Reminders',
+            importance: Importance.defaultImportance,
             icon: '@mipmap/ic_launcher',
           ),
           iOS: DarwinNotificationDetails(

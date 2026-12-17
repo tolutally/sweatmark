@@ -18,6 +18,12 @@ import '../state/workout_notifier.dart';
 import '../state/exercise_db_notifier.dart';
 import '../state/settings_notifier.dart';
 import '../state/template_notifier.dart';
+import '../models/user_goals.dart';
+import '../models/user_settings.dart';
+import '../screens/goal_setup_screen.dart';
+import '../services/goal_setup.dart';
+import '../widgets/drip.dart';
+import '../widgets/goal_setup_host.dart';
 import '../widgets/personal_records.dart';
 import 'active_workout_screen.dart';
 import 'routine_editor_screen.dart';
@@ -34,10 +40,18 @@ class HomeScreen extends StatefulWidget {
   /// Reads each day's steps from Apple Health; replaceable in tests.
   final Future<List<int>?> Function(String? uid, DateTime start)? stepsReader;
 
+  /// Reads walking and running metres for the week; replaceable in tests.
+  final Future<double?> Function(String? uid, DateTime start, DateTime end)?
+      distanceReader;
+
   /// Turns Apple Health on; replaceable in tests.
   final Future<bool> Function(String uid)? healthConnect;
   const HomeScreen(
-      {super.key, this.clock, this.stepsReader, this.healthConnect});
+      {super.key,
+      this.clock,
+      this.stepsReader,
+      this.distanceReader,
+      this.healthConnect});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -45,6 +59,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // This week's steps from Apple Health, one per day from Monday.
   List<int>? _steps;
+  // This week's walking and running distance, in metres.
+  double? _distance;
   String? _stepsKey;
   bool _connecting = false;
 
@@ -84,6 +100,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         widget.stepsReader ?? AppleHealthService.instance.readDailySteps;
     reader(uid, monday).then((steps) {
       if (mounted && _stepsKey == key) setState(() => _steps = steps);
+    });
+    final distance = widget.distanceReader ??
+        (widget.stepsReader == null
+            ? AppleHealthService.instance.readDistance
+            : null);
+    distance?.call(uid, monday, now).then((metres) {
+      if (mounted && _stepsKey == key) setState(() => _distance = metres);
     });
   }
 
@@ -125,6 +148,64 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } else {
       _push(Scaffold(appBar: AppBar(), body: const StatsScreen()));
     }
+  }
+
+  /// "Finish your setup": the goal steps still waiting, with Drip. Tap opens
+  /// the next one; the menu can stop asking about it.
+  Widget _setupCard(List<SetupStep> open) {
+    final next = open.first;
+    final left = open.length;
+    return Material(
+      key: const ValueKey('home-setup-card'),
+      color: _dark ? _colors.surfaceContainer : AppColors.paleLavender,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openSetupStep(context, next),
+        child: Semantics(
+          button: true,
+          label: 'Finish your setup, $left left. ${GoalSetup.question(next)}',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+            child: Row(children: [
+              const Drip(size: 52),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Finish your setup · $left left',
+                          style: TextStyle(fontSize: 12, color: _muted)),
+                      const SizedBox(height: 2),
+                      Text(GoalSetup.question(next),
+                          maxLines: 2,
+                          style: const TextStyle(
+                              fontSize: 15.5,
+                              height: 1.2,
+                              fontWeight: FontWeight.w500)),
+                    ]),
+              ),
+              PopupMenuButton<String>(
+                key: const ValueKey('home-setup-menu'),
+                tooltip: 'Setup options',
+                icon: Icon(Icons.more_horiz_rounded, color: _muted),
+                onSelected: (_) {
+                  context
+                      .read<SettingsNotifier>()
+                      .markSetupStep(next, StepStatus.dismissed);
+                  showSetupDismissedNote(context);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                      value: 'dismiss', child: Text('Don’t ask again')),
+                ],
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Last month's wrap, featured on the 1st to 4th: opens the film.
@@ -464,8 +545,107 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final today = now.difference(weekStart(now)).inHours ~/ 24;
     final total = steps.fold<int>(0, (a, b) => a + b);
-    final most = steps.fold<int>(1, math.max);
-    final soft = _dark ? _colors.primaryContainer : AppColors.paleLavender;
+    final settings = context.read<SettingsNotifier>().userSettings;
+    final goal = settings.goals.dailySteps;
+    String k(int n) =>
+        n % 1000 == 0 ? '${n ~/ 1000}k' : '${(n / 1000).toStringAsFixed(1)}k';
+    final miles = settings.distanceUnit == DistanceUnit.miles;
+    final metres = _distance;
+    final distance = metres == null || metres <= 0
+        ? null
+        : '${(metres / (miles ? 1609.344 : 1000)).toStringAsFixed(1)} '
+            '${miles ? 'mi' : 'km'}';
+    // Bars scale to the best day, or the goal when that's higher.
+    final top = math.max(steps.fold<int>(1, math.max), goal ?? 0);
+    const barHeight = 30.0;
+    final track = _dark
+        ? _colors.surfaceContainerHighest
+        : AppColors.paleLavender.withValues(alpha: .55);
+    // Each day gets its own brand colour so the week reads at a glance.
+    const palette = [
+      AppColors.lavender,
+      AppColors.coral,
+      AppColors.lime,
+    ];
+    const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final chart = Semantics(
+      label: 'Steps each day this week'
+          '${goal == null ? '' : ', goal ${k(goal)} a day'}',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 7 * 10 + 6 * 5,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            height: barHeight,
+            child: Stack(children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < steps.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    Container(
+                      key: ValueKey('home-steps-bar-$i'),
+                      width: 10,
+                      height: barHeight,
+                      alignment: Alignment.bottomCenter,
+                      decoration: BoxDecoration(
+                          color: track, borderRadius: BorderRadius.circular(5)),
+                      child: i > today || steps[i] <= 0
+                          ? null
+                          : Container(
+                              height: math
+                                  .max(6, barHeight * steps[i] / top)
+                                  .toDouble(),
+                              decoration: BoxDecoration(
+                                  color: palette[i % palette.length]
+                                      .withValues(alpha: i == today ? 1 : .85),
+                                  borderRadius: BorderRadius.circular(5)),
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+              // The daily goal, as a faint dashed line across the week.
+              if (goal != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: barHeight * goal / top - 0.5,
+                  child: Row(children: [
+                    for (var d = 0; d < 14; d++) ...[
+                      if (d > 0) const SizedBox(width: 3),
+                      Expanded(
+                          child: Container(
+                              height: 1,
+                              color: (_dark ? Colors.white : AppColors.ink)
+                                  .withValues(alpha: .28))),
+                    ],
+                  ]),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 3),
+          Row(children: [
+            for (var i = 0; i < 7; i++) ...[
+              if (i > 0) const SizedBox(width: 5),
+              SizedBox(
+                width: 10,
+                child: Text(letters[i],
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 9,
+                        height: 1,
+                        fontWeight:
+                            i == today ? FontWeight.w700 : FontWeight.w400,
+                        color: i == today
+                            ? (_dark ? _colors.onSurface : AppColors.ink)
+                            : _muted)),
+              ),
+            ],
+          ]),
+        ]),
+      ),
+    );
     return _card(
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -475,42 +655,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('steps this week',
+              Text(
+                  goal == null
+                      ? 'steps this week'
+                      : 'steps this week · goal ${k(goal)}/day',
+                  key: const ValueKey('home-steps-label'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: _muted)),
               const SizedBox(height: 2),
-              Text(NumberFormat('#,##0').format(total),
-                  key: const ValueKey('home-steps-total'),
-                  style: const TextStyle(
-                      fontSize: 20, height: 1.1, fontWeight: FontWeight.w500)),
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Text(NumberFormat('#,##0').format(total),
+                    key: const ValueKey('home-steps-total'),
+                    style: const TextStyle(
+                        fontSize: 20,
+                        height: 1.1,
+                        fontWeight: FontWeight.w500)),
+                if (distance != null) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Container(
+                      key: const ValueKey('home-steps-distance'),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                          color: AppColors.coral.withValues(alpha: .14),
+                          borderRadius: BorderRadius.circular(99)),
+                      child: Text(distance,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _dark
+                                  ? _colors.onSurface
+                                  : const Color(0xFFC7343B))),
+                    ),
+                  ),
+                ],
+              ]),
             ]),
           ),
-          Semantics(
-            label: 'Steps each day this week',
-            child: SizedBox(
-              height: 26,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < steps.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 5),
-                    Container(
-                      width: 5,
-                      height: i > today
-                          ? 3
-                          : math.max(3, 26 * steps[i] / most).toDouble(),
-                      decoration: BoxDecoration(
-                          color: i == today
-                              ? AppColors.lavender
-                              : i > today
-                                  ? soft.withValues(alpha: .5)
-                                  : soft,
-                          borderRadius: BorderRadius.circular(3)),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          const SizedBox(width: 8),
+          chart,
         ]),
       ),
       key: const ValueKey('home-steps'),
@@ -806,6 +993,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final displayName = user?.displayName?.trim();
     final now = widget.clock?.call() ?? DateTime.now();
     if (_healthShown) _loadSteps(user?.uid, now);
+    // Goal steps still waiting; only once the account has started setup, so
+    // the full-screen welcome isn't doubled by a card.
+    final goals = settings.userSettings.goals;
+    final setupOpen = settings.userSettingsLoaded && goals.started
+        ? GoalSetup.open(goals, workouts: setupWorkoutCount(workouts), now: now)
+        : const <SetupStep>[];
     final history = workouts.workoutHistory
         .where((w) =>
             !w.isTestData &&
@@ -949,6 +1142,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 // On the 1st to 4th, last month's wrap leads Home.
                 if (wrapMonth != null) ...[
                   _wrapCard(wrapMonth),
+                  const SizedBox(height: 14),
+                ],
+                if (setupOpen.isNotEmpty) ...[
+                  _setupCard(setupOpen),
                   const SizedBox(height: 14),
                 ],
                 _weeklyProgress(progress,

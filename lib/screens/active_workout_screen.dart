@@ -2093,7 +2093,11 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                         ),
                       ),
                       child: _SetRow(
-                        setNumber: index + 1,
+                        // Warm-ups show W and don't take a number.
+                        setNumber: widget.log.sets
+                            .take(index + 1)
+                            .where((s) => !s.isWarmup)
+                            .length,
                         set: set,
                         exerciseId: widget.exercise.id,
                         setIndex: index,

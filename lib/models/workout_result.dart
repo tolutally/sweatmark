@@ -293,7 +293,7 @@ class WorkoutResultData {
       .toList();
 
   static List<WorkoutSet> _completed(Iterable<WorkoutSet> sets) =>
-      sets.where((set) => set.isCompleted && !set.isSuperSetRest).toList();
+      sets.where((set) => set.isWorkingSet).toList();
 
   static bool _knownWeighted(WorkoutSet set) =>
       (set.reps ?? 0) > 0 &&

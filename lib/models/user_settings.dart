@@ -1,3 +1,5 @@
+import 'user_goals.dart';
+
 /// User preference settings for units and display
 class UserSettings {
   final Map<String, int> weeklyGoals;
@@ -7,11 +9,15 @@ class UserSettings {
   /// Where cardio in Stats comes from when Apple Health is on.
   final CardioSource cardioSource;
 
+  /// Goals and body numbers from goal setup; all optional.
+  final UserGoals goals;
+
   const UserSettings({
     this.weeklyGoals = const {},
     this.distanceUnit = DistanceUnit.miles,
     this.weightUnit = WeightUnit.lb,
     this.cardioSource = CardioSource.both,
+    this.goals = const UserGoals(),
   });
 
   factory UserSettings.fromJson(Map<String, dynamic> json) {
@@ -30,6 +36,9 @@ class UserSettings {
         (e) => e.name == json['cardioSource'],
         orElse: () => CardioSource.both,
       ),
+      goals: json['goals'] is Map
+          ? UserGoals.fromJson(json['goals'] as Map)
+          : const UserGoals(),
     );
   }
 
@@ -38,6 +47,7 @@ class UserSettings {
         'distanceUnit': distanceUnit.name,
         'weightUnit': weightUnit.name,
         'cardioSource': cardioSource.name,
+        'goals': goals.toJson(),
       };
 
   UserSettings copyWith({
@@ -45,12 +55,14 @@ class UserSettings {
     DistanceUnit? distanceUnit,
     WeightUnit? weightUnit,
     CardioSource? cardioSource,
+    UserGoals? goals,
   }) {
     return UserSettings(
       weeklyGoals: weeklyGoals ?? this.weeklyGoals,
       distanceUnit: distanceUnit ?? this.distanceUnit,
       weightUnit: weightUnit ?? this.weightUnit,
       cardioSource: cardioSource ?? this.cardioSource,
+      goals: goals ?? this.goals,
     );
   }
 

@@ -51,7 +51,7 @@ class MonthlyStats {
           workout.timestamp.isAfter(cutoff) ||
           !seen.add(workout.id)) continue;
       final entries = workout.exercises
-          .where((e) => e.sets.any((s) => s.isCompleted && !s.isSuperSetRest))
+          .where((e) => e.sets.any((s) => s.isWorkingSet))
           .toList();
       if (entries.isEmpty) continue;
       result.workouts++;
@@ -72,9 +72,7 @@ class MonthlyStats {
       }
       var hasCardio = false;
       for (final exercise in entries) {
-        final sets = exercise.sets
-            .where((s) => s.isCompleted && !s.isSuperSetRest)
-            .toList();
+        final sets = exercise.sets.where((s) => s.isWorkingSet).toList();
         final definition = catalog[exercise.exerciseId];
         final group = (exercise.muscleGroup?.trim().isNotEmpty == true
                 ? exercise.muscleGroup

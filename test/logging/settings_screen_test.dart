@@ -44,7 +44,8 @@ class Preferences extends ChangeNotifier implements SettingsNotifier {
   }
 
   @override
-  Future<void> setWeeklyGoal(int goal, {DateTime? now}) async {
+  Future<void> setWeeklyGoal(int goal,
+      {DateTime? now, bool fromThisWeek = false}) async {
     final currentWeek = weekStart(now ?? DateTime.now());
     final nextWeek =
         DateTime(currentWeek.year, currentWeek.month, currentWeek.day + 7);

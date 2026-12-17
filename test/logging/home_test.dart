@@ -40,6 +40,8 @@ class Settings extends ChangeNotifier implements SettingsNotifier {
   @override
   String get distanceSuffix => 'km';
   @override
+  bool get userSettingsLoaded => true;
+  @override
   UserSettings get userSettings => const UserSettings();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

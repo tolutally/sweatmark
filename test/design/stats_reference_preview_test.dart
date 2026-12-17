@@ -19,6 +19,8 @@ import '../logging/home_test.dart' show Settings, Workouts;
 
 class _ReferenceSettings extends Settings {
   @override
+  bool get userSettingsLoaded => true;
+  @override
   UserSettings get userSettings => const UserSettings(
       weightUnit: WeightUnit.kg, distanceUnit: DistanceUnit.kilometers);
 }

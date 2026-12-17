@@ -36,6 +36,9 @@ class WorkoutSet {
   // Marked by the person (tap the set number); never guessed from weight.
   bool isWarmup;
 
+  /// A done set that counts in reports: not a warm-up, not superset rest.
+  bool get isWorkingSet => isCompleted && !isSuperSetRest && !isWarmup;
+
   WorkoutSet({
     this.weight,
     this.weightUnit,

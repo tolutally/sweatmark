@@ -37,6 +37,8 @@ class DashboardWorkouts extends Workouts {
 
 class DashboardSettings extends Settings {
   @override
+  bool get userSettingsLoaded => true;
+  @override
   UserSettings get userSettings => UserSettings(
       weightUnit: WeightUnit.kg, weeklyGoals: {weekKey(DateTime.now()): 3});
 }
@@ -196,12 +198,17 @@ void main() {
       (tester) async {
     DateTime? asked;
     await _pumpDashboard(tester, DashboardWorkouts([]),
-        home: HomeScreen(stepsReader: (uid, start) async {
-      asked = start;
-      return [8200, 10450, 6120, 9800, 4100, 0, 0];
-    }));
+        home: HomeScreen(
+            stepsReader: (uid, start) async {
+              asked = start;
+              return [8200, 10450, 6120, 9800, 4100, 0, 0];
+            },
+            distanceReader: (uid, start, end) async => 28968));
     expect(find.text('steps this week'), findsOneWidget);
     expect(find.text('38,670'), findsOneWidget);
+    // 28,968 m in the default miles.
+    expect(find.text('18.0 mi'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-steps-bar-6')), findsOneWidget);
     expect(asked, weekStart(DateTime.now()), reason: 'from Monday');
     expect(find.text('Connect Apple Health'), findsNothing);
     expect(tester.takeException(), isNull);
