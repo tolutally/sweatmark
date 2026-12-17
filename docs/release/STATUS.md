@@ -133,5 +133,6 @@ Personal testing internal group created with automatic distribution disabled; on
 - 336 Flutter tests and 27 functions tests passed. Analyzer: no errors or warnings.
 - Signed archive build/ios/archive/SweatMark-19.xcarchive verified as 1.5.0 (19).
 - Command-line upload (`xcodebuild -exportArchive`) was refused ("App Store Connect access for the team is required"). Uploaded instead from Xcode Organizer > Distribute App > App Store Connect, which needed no new sign-in: "Upload succeeded", only the usual missing-dSYM warnings for Firebase/gRPC frameworks. Delivery UUID 70ae9a6c-b693-446f-b83f-96b3712a7ec5.
-- Not yet added to TestFlight groups: App Store Connect web session expired.
+- Apple processing completed. Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note, testers notified; beta review approved at once. Status: Testing, expires in 90 days.
+- Not yet checked on a real device: Fill from Apple Health, setup push reminders, steps tile distance with real Health data.
 - The goalCoach AI worker is not deployed yet, so typed answers fall back to "tap one instead"; tap choices work.
