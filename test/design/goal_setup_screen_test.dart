@@ -174,6 +174,36 @@ void main() {
     expect(goals.targetDate, DateTime(2027, 6, 1));
   });
 
+  testWidgets('a typed value that is not a chip shows as its own chip',
+      (tester) async {
+    final settings = _Settings();
+    await _pump(
+      tester,
+      settings,
+      GoalSetupFlow(
+        steps: const [SetupStep.activity],
+        parser: (step, text,
+                {required weightUnit, required distanceUnit, name}) async =>
+            {
+          'dailySteps': 9000,
+          'weeklyCardioMinutes': 120,
+          'reply': 'Nine thousand a day it is.',
+        },
+      ),
+    );
+    await tester.enterText(
+        find.byKey(const ValueKey('setup-text')), 'about 9k a day');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('setup-send')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('steps-9000')), findsOneWidget);
+    expect(find.text('9k'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('setup-save')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(settings.value.goals.dailySteps, 9000);
+  });
+
   testWidgets('when AI is down, Drip says so and the chips still work',
       (tester) async {
     final settings = _Settings();
@@ -277,5 +307,35 @@ void main() {
     expect(settings.value.goals.step(SetupStep.activity).status,
         StepStatus.dismissed);
     expect(find.text('open'), findsOneWidget); // closed
+  });
+
+  testWidgets('catch-up popup: Drip asks, Later and Let\'s do it answer',
+      (tester) async {
+    final answers = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: lightTheme,
+      builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+              onPressed: () async =>
+                  answers.add(await showSetupCatchUp(context)),
+              child: const Text('ask')),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hold up!'), findsOneWidget);
+    expect(find.textContaining('haven’t set your goals'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('setup-catch-up-later')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-catch-up-yes')));
+    await tester.pumpAndSettle();
+    expect(answers, [false, true]);
   });
 }
