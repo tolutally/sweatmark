@@ -97,6 +97,12 @@ abstract final class GoalSetup {
   static bool showWelcome(UserGoals goals, {required int workouts}) =>
       !goals.started && workouts == 0;
 
+  /// People who signed up before goal setup existed: Drip asks once, the
+  /// first time they open the app with it. Setup then counts as started,
+  /// so it never asks again; the Home card and reminders take over.
+  static bool showCatchUp(UserGoals goals, {required int workouts}) =>
+      !goals.started && workouts > 0;
+
   static String question(SetupStep step) => switch (step) {
         SetupStep.mainGoal => "What are we training for?",
         SetupStep.weeklyWorkouts => 'How many workouts a week feels right?',

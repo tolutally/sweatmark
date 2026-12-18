@@ -146,6 +146,23 @@ class _GoalSetupHostState extends State<GoalSetupHost> {
       return;
     }
 
+    // Signed up before goal setup: Drip asks once. Stamping first marks
+    // setup as started, so this never comes back.
+    if (!_welcomed && GoalSetup.showCatchUp(goals, workouts: count)) {
+      _welcomed = true;
+      await settings
+          .setGoals(GoalSetup.stamp(goals, workouts: count, now: now));
+      // Let Home settle first.
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted || workouts.isWorkoutActive) return;
+      if (await showSetupCatchUp(context) && mounted) {
+        final open = GoalSetup.open(settings.userSettings.goals,
+            workouts: count, now: DateTime.now());
+        if (open.isNotEmpty) await openSetupStep(context, open.first);
+      }
+      return;
+    }
+
     final stamped = GoalSetup.stamp(goals, workouts: count, now: now);
     if (!identical(stamped, goals)) {
       await settings.setGoals(stamped);

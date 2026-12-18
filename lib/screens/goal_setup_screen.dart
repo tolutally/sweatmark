@@ -20,6 +20,68 @@ typedef GoalParser = Future<Map<String, dynamic>> Function(
 /// Where a dismissed goal step can be found again.
 const setupWhereToFind = 'Settings → Your goals';
 
+/// Drip's one-time "hold up" for people who signed up before goal setup.
+/// True when they want to set goals now.
+Future<bool> showSetupCatchUp(BuildContext context) async {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  final colors = Theme.of(context).colorScheme;
+  final name =
+      HomeGreeting.firstName(context.read<AuthNotifier?>()?.user?.displayName);
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => Dialog(
+      key: const ValueKey('setup-catch-up'),
+      backgroundColor:
+          dark ? colors.surfaceContainerHigh : AppColors.referenceLavenderPanel,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 36),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Drip(size: 76),
+          const SizedBox(height: 10),
+          Text('Hold up${name == null ? '' : ', $name'}!',
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+              'You haven’t set your goals yet. Want to do it now? '
+              'It takes about a minute.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.35,
+                  color: colors.onSurfaceVariant)),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const ValueKey('setup-catch-up-yes'),
+              onPressed: () => Navigator.of(dialog).pop(true),
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.ink,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: const StadiumBorder()),
+              child: const Text('Let’s do it',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            key: const ValueKey('setup-catch-up-later'),
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: Text('Later',
+                style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant)),
+          ),
+        ]),
+      ),
+    ),
+  );
+  return yes ?? false;
+}
+
 /// A small popup after "Don't ask again": says where the step lives now.
 Future<void> showSetupDismissedNote(BuildContext context) {
   final dark = Theme.of(context).brightness == Brightness.dark;
@@ -589,6 +651,16 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
     );
   }
 
+  /// The usual choices, plus a value Drip read from typed words when it
+  /// isn't one of them, so what was understood shows as a selected chip.
+  static List<int> _withPicked(List<int> options, int? picked) =>
+      picked == null || options.contains(picked)
+          ? options
+          : ([...options, picked]..sort());
+
+  static String _thousands(int n) =>
+      n % 1000 == 0 ? '${n ~/ 1000}k' : '${(n / 1000).toStringAsFixed(1)}k';
+
   Widget _chip(String label, bool selected, VoidCallback onTap,
       {Key? key, String? emoji}) {
     final colors = Theme.of(context).colorScheme;
@@ -668,7 +740,7 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
         );
       case SetupStep.weeklyWorkouts:
         return Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final n in [2, 3, 4, 5, 6])
+          for (final n in _withPicked([2, 3, 4, 5, 6], _weekly))
             _chip('$n', _weekly == n, () => _picked(() => _weekly = n),
                 key: ValueKey('weekly-$n')),
         ]);
@@ -680,15 +752,15 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
           children: [
             _label('Steps a day'),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final s in [6000, 8000, 10000, 12000])
-                _chip('${s ~/ 1000}k', _steps == s,
-                    () => _picked(() => _steps = s),
+              for (final s in _withPicked([6000, 8000, 10000, 12000], _steps))
+                _chip(
+                    _thousands(s), _steps == s, () => _picked(() => _steps = s),
                     key: ValueKey('steps-$s')),
             ]),
             const SizedBox(height: 12),
             _label('Cardio a week'),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final m in [0, 60, 120, 150])
+              for (final m in _withPicked([0, 60, 120, 150], _cardio))
                 _chip(m == 0 ? 'None' : '$m min', _cardio == m,
                     () => _picked(() => _cardio = m),
                     key: ValueKey('cardio-$m')),

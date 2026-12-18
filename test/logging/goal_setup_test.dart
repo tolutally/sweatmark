@@ -16,6 +16,15 @@ void main() {
         [SetupStep.mainGoal, SetupStep.weeklyWorkouts, SetupStep.bodyMetrics]);
   });
 
+  test('people who already train get one catch-up ask, never again', () {
+    expect(GoalSetup.showCatchUp(const UserGoals(), workouts: 4), isTrue);
+    expect(GoalSetup.showCatchUp(const UserGoals(), workouts: 0), isFalse);
+    final stamped =
+        GoalSetup.stamp(const UserGoals(), workouts: 4, now: signUp);
+    expect(GoalSetup.showCatchUp(stamped, workouts: 4), isFalse);
+    expect(GoalSetup.showWelcome(stamped, workouts: 0), isFalse);
+  });
+
   test('steps and cardio: two days after body, or at the third workout', () {
     var goals = GoalSetup.stamp(const UserGoals(), workouts: 1, now: signUp);
     expect(goals.step(SetupStep.bodyMetrics).dueAt, signUp);
