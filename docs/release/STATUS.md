@@ -136,3 +136,11 @@ Personal testing internal group created with automatic distribution disabled; on
 - Apple processing completed. Added to Personal testing (internal) and Family & Friends (external) with a "What to Test" note, testers notified; beta review approved at once. Status: Testing, expires in 90 days.
 - Not yet checked on a real device: Fill from Apple Health, setup push reminders, steps tile distance with real Health data.
 - goalCoach deployed with runAiWorker on December 17, 2026. AI calls had been failing since about December 11 (Anthropic AuthenticationError, also hitting exercise search and superset suggestions) because the stored key was no longer accepted; a new ANTHROPIC_API_KEY secret (version 2) was set and runAiWorker redeployed. Typed goal answers checked on the simulator ("walk about 9k a day and run 2 hours a week" read as 9,000 steps and 120 cardio minutes). What to Test note updated to say typing works.
+
+## December 18, 2026 — Soft lavender and catch-up prompt / 1.5.0 (20)
+
+- Contents: the deep purple fills (share card, micro tips, goal setup, wrap film, monthly card, superset sheet, summary, hold timer, sign-in) now use the brand lavender, with ink text on top for contrast. The theme accent for small text links stays the deeper purple so it passes the 4.5:1 contrast test. Drip asks people who already train but never set goals once ("Hold up"), with Let's do it / Later. A typed goal value that isn't a chip (like 9k steps) shows as its own selected chip.
+- Tests: full `flutter test` 339 passed; `flutter analyze` 0 errors or warnings.
+- Archive: `build/ios/archive/SweatMark-20.xcarchive`. CLI export still fails ("Failed to Use Accounts"); uploaded through Xcode Organizer → Distribute App → App Store Connect. Log: "UPLOAD SUCCEEDED with no errors", Delivery UUID a73d77de-f530-4e4e-8ddf-ca331ffb11e7.
+- TestFlight: What to Test note added; Personal testing and Family & Friends groups added with tester notification on. Status: Testing, expires in 90 days.
+- Not yet checked on a device: the catch-up popup (the simulator test account had already started setup), Fill from Apple Health, setup push reminders.
