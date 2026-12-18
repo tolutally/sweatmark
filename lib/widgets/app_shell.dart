@@ -9,6 +9,8 @@ import '../screens/active_workout_screen.dart';
 import '../state/workout_notifier.dart';
 import '../state/navigation/tab_navigation_notifier.dart';
 import '../theme/app_theme.dart';
+import 'goal_setup_host.dart';
+import 'wrap_launcher.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({super.key});
@@ -18,13 +20,16 @@ class AppShell extends StatelessWidget {
     final navigation = context.watch<TabNavigationNotifier>();
     final workout = context.watch<WorkoutNotifier>();
     final colors = Theme.of(context).colorScheme;
-    void openWorkout() {
-      if (!workout.isWorkoutActive) workout.startWorkout();
+    Future<void> openWorkout() async {
+      await workout.resumeOrStart();
+      if (!context.mounted) return;
       Navigator.push(context,
           MaterialPageRoute(builder: (_) => const ActiveWorkoutScreen()));
     }
 
-    return Scaffold(
+    return WrapLauncher(
+        child: GoalSetupHost(
+            child: Scaffold(
       body: IndexedStack(
         index: navigation.currentIndex.clamp(0, 3),
         children: const [
@@ -59,7 +64,7 @@ class AppShell extends StatelessWidget {
           isWorkoutActive: workout.isWorkoutActive,
         ),
       ]),
-    );
+    )));
   }
 }
 

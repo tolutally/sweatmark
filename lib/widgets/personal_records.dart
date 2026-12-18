@@ -18,10 +18,8 @@ class BestRecordBadge extends StatelessWidget {
     final unit = context.watch<SettingsNotifier>().weightSuffix;
     if (records.isEmpty) return const SizedBox.shrink();
     return Text(records.map((r) => '🏆 Best: ${r.label(unit)}').join('\n'),
-        style: TextStyle(
-            fontSize: 13,
-            color: AppDesign.of(context).record,
-            fontWeight: FontWeight.w600));
+        style: const TextStyle(
+            fontSize: 13, color: AppColors.coral, fontWeight: FontWeight.w600));
   }
 }
 
@@ -34,18 +32,18 @@ class SetRecordBadge extends StatelessWidget {
     final matches = context.watch<WorkoutNotifier>().activeRecords.where((r) =>
         r.exerciseId == exerciseId && r.setIndex == setIndex && !r.isBaseline);
     if (matches.isEmpty) return const SizedBox.shrink();
-    final design = AppDesign.of(context);
-    return Padding(
-        padding: const EdgeInsets.only(right: 4),
+    return const Padding(
+        padding: EdgeInsets.only(right: 4),
         child: Tooltip(
             message: 'New PR',
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.emoji_events_rounded, size: 16, color: design.record),
+              Icon(Icons.emoji_events_rounded,
+                  size: 16, color: AppColors.coral),
               Text('New PR',
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: design.record)),
+                      color: AppColors.coral)),
             ])));
   }
 }
@@ -174,12 +172,9 @@ class RecordCelebration extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduced = MediaQuery.of(context).disableAnimations;
     final text = Text(message,
-        style: TextStyle(color: AppDesign.of(context).onRecordContainer));
-    final palette = [
-      AppDesign.of(context).record,
-      Theme.of(context).colorScheme.secondary,
-      AppDesign.of(context).onRecordContainer
-    ];
+        style:
+            const TextStyle(color: Colors.white, fontWeight: FontWeight.w600));
+    const palette = [Colors.white, AppColors.lime, AppColors.paleLavender];
     if (reduced) return text;
     return TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),

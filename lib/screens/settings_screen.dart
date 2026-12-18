@@ -4,8 +4,14 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:provider/provider.dart';
 import '../models/user_settings.dart';
 import '../models/weekly_progress.dart';
+import '../services/apple_health_service.dart';
 import '../state/auth_notifier.dart';
+import '../widgets/delete_account_link.dart';
 import '../state/settings_notifier.dart';
+import '../models/user_goals.dart';
+import '../services/tip_service.dart';
+import '../widgets/drip.dart';
+import '../widgets/goal_setup_host.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -17,6 +23,35 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _goalKey = GlobalKey();
+  final _health = AppleHealthService.instance;
+  bool _healthOn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = context.read<AuthNotifier?>()?.user?.uid;
+    _health.isEnabled(uid).then((on) {
+      if (mounted) setState(() => _healthOn = on);
+    });
+  }
+
+  Future<void> _setHealth(bool on) async {
+    final uid = context.read<AuthNotifier?>()?.user?.uid;
+    if (uid == null) return;
+    if (!on) {
+      await _health.disable(uid);
+      if (mounted) setState(() => _healthOn = false);
+      return;
+    }
+    final granted = await _health.enable(uid);
+    if (!mounted) return;
+    setState(() => _healthOn = granted);
+    if (!granted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Allow SweatMark to save workouts in Settings › Health › Data Access & Devices.')));
+    }
+  }
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   Color get _panelColor => _isDark
@@ -48,6 +83,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
         curve: Curves.easeOutCubic);
   }
 
+  String _goalSummary(UserGoals g) {
+    final parts = [
+      if (g.mainGoal != null) g.mainGoal!.label,
+      if (g.dailySteps != null)
+        '${(g.dailySteps! / 1000).toStringAsFixed(g.dailySteps! % 1000 == 0 ? 0 : 1)}k steps',
+      if (g.weeklyCardioMinutes != null && g.weeklyCardioMinutes! > 0)
+        '${g.weeklyCardioMinutes} min cardio',
+      if (g.bodyWeightKg != null || g.heightCm != null) 'Body numbers saved',
+    ];
+    return parts.isEmpty
+        ? 'Tell Drip what you’re training for.'
+        : parts.join(' · ');
+  }
+
+  /// The goal steps, each opening the same screen as onboarding, filled in.
+  void _showGoals(BuildContext context) {
+    const labels = {
+      SetupStep.mainGoal: ('Main goal', Icons.flag_rounded),
+      SetupStep.weeklyWorkouts: ('Workouts a week', Icons.event_repeat_rounded),
+      SetupStep.bodyMetrics: ('Body numbers', Icons.monitor_weight_outlined),
+      SetupStep.activity: ('Steps and cardio', Icons.directions_walk_rounded),
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Row(children: [
+              Drip(size: 44),
+              SizedBox(width: 10),
+              Expanded(
+                  child: Text('Your goals',
+                      style: TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w600))),
+            ]),
+          ),
+          for (final step in SetupStep.values)
+            ListTile(
+              key: ValueKey('settings-goal-${step.name}'),
+              leading: Icon(labels[step]!.$2),
+              title: Text(labels[step]!.$1),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                openSetupStep(context, step, fromReminder: false);
+              },
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+  }
+
   Widget _panel(Widget child,
           {Color? color, double padding = 16, double radius = 24}) =>
       Container(
@@ -65,7 +155,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Icon(icon, size: 19, color: color));
 
   Widget _segments<T extends Object>(
-      String label, T value, Map<T, String> options, ValueChanged<T> changed) {
+      String label, T value, Map<T, String> options, ValueChanged<T> changed,
+      {String noun = 'unit'}) {
     final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(4),
@@ -76,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final selected = value == entry.key;
         return Expanded(
             child: Semantics(
-          label: '$label unit: ${entry.value}',
+          label: '$label $noun: ${entry.value}',
           selected: selected,
           button: true,
           child: Material(
@@ -345,6 +436,135 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: (on) =>
                         _save(() => settings.setHapticFeedbackEnabled(on)),
                   ),
+                  const SizedBox(height: 12),
+                  _panel(
+                      Semantics(
+                        button: true,
+                        child: InkWell(
+                          key: const ValueKey('settings-goals'),
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _showGoals(context),
+                          child: Row(children: [
+                            _iconBadge(Icons.flag_rounded, AppColors.ink,
+                                AppColors.paleLavender),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Your goals',
+                                        style: type.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                        _goalSummary(
+                                            settings.userSettings.goals),
+                                        maxLines: 2,
+                                        style: type.bodySmall?.copyWith(
+                                            color: _captionColor,
+                                            fontSize: 12)),
+                                  ]),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                size: 18, color: colors.onSurfaceVariant),
+                          ]),
+                        ),
+                      ),
+                      color: colors.surface,
+                      padding: 12,
+                      radius: 20),
+                  const SizedBox(height: 12),
+                  _panel(
+                      Semantics(
+                        button: true,
+                        child: InkWell(
+                          key: const ValueKey('show-tips-again'),
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () async {
+                            await TipService.instance.reset();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(const SnackBar(
+                                  content: Text('Tips will show again')));
+                          },
+                          child: Row(children: [
+                            _iconBadge(
+                                Icons.auto_awesome_rounded,
+                                AppColors.ink,
+                                AppColors.lime.withValues(alpha: .45)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Show tips again',
+                                        style: type.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                        'Bring back the small hints in workouts.',
+                                        style: type.bodySmall?.copyWith(
+                                            color: _captionColor,
+                                            fontSize: 12)),
+                                  ]),
+                            ),
+                            Icon(Icons.refresh_rounded,
+                                size: 18, color: colors.onSurfaceVariant),
+                          ]),
+                        ),
+                      ),
+                      color: colors.surface,
+                      padding: 12,
+                      radius: 20),
+                  if (_health.isAvailable) ...[
+                    const SizedBox(height: 12),
+                    _preference(
+                      title: 'Apple Health',
+                      description:
+                          'Save finished workouts to Health, and show steps, walking and running distance and active energy from Health in Stats.',
+                      icon: PhosphorIconsRegular.heartbeat,
+                      iconColor: _isDark ? colors.onSurface : AppColors.ink,
+                      iconBackground: AppColors.lime.withValues(alpha: .45),
+                      activeColor: AppColors.lavender,
+                      value: _healthOn,
+                      onChanged: _setHealth,
+                      details: _healthOn
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                  Text('Cardio in Stats',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w500)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                      'Use cardio you log in SweatMark, movement from Health, or both. With Both or Health, a logged workout on the same day as an Apple Watch workout uses the Watch time.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              color: _captionColor,
+                                              fontSize: 12,
+                                              height: 1.4)),
+                                  const SizedBox(height: 10),
+                                  _segments(
+                                      'Cardio data',
+                                      settings.userSettings.cardioSource,
+                                      const {
+                                        CardioSource.both: 'Both',
+                                        CardioSource.logs: 'Logs',
+                                        CardioSource.health: 'Health',
+                                      },
+                                      (source) => _save(() =>
+                                          settings.setCardioSource(source)),
+                                      noun: 'source'),
+                                ])
+                          : null,
+                    ),
+                  ],
                 ]),
                 padding: 8,
                 radius: 28),
@@ -407,6 +627,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onPressed: () => context.read<AuthNotifier>().signOut(),
                 icon: const Icon(Icons.logout_rounded, size: 20),
                 label: const Text('Sign out')),
+            const SizedBox(height: 8),
+            const DeleteAccountLink(),
           ]),
         ),
       ),

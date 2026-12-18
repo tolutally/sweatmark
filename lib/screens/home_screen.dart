@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
+import '../services/apple_health_service.dart';
 import '../theme/app_theme.dart';
+import '../models/home_greeting.dart';
 import '../models/monthly_stats.dart';
+import '../models/monthly_wrap.dart';
 import '../models/weekly_progress.dart';
 import '../models/workout_model.dart';
 import '../models/template_model.dart';
@@ -14,9 +18,14 @@ import '../state/workout_notifier.dart';
 import '../state/exercise_db_notifier.dart';
 import '../state/settings_notifier.dart';
 import '../state/template_notifier.dart';
+import '../models/user_goals.dart';
+import '../models/user_settings.dart';
+import '../screens/goal_setup_screen.dart';
+import '../services/goal_setup.dart';
+import '../widgets/drip.dart';
+import '../widgets/goal_setup_host.dart';
 import '../widgets/personal_records.dart';
 import 'active_workout_screen.dart';
-import 'library_screen.dart';
 import 'routine_editor_screen.dart';
 import 'routine_detail_screen.dart';
 import 'settings_screen.dart';
@@ -25,12 +34,102 @@ import 'workout_detail_screen.dart';
 import 'stats_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  /// Current time; replaceable in tests.
+  final DateTime Function()? clock;
+
+  /// Reads each day's steps from Apple Health; replaceable in tests.
+  final Future<List<int>?> Function(String? uid, DateTime start)? stepsReader;
+
+  /// Reads walking and running metres for the week; replaceable in tests.
+  final Future<double?> Function(String? uid, DateTime start, DateTime end)?
+      distanceReader;
+
+  /// Turns Apple Health on; replaceable in tests.
+  final Future<bool> Function(String uid)? healthConnect;
+  const HomeScreen(
+      {super.key,
+      this.clock,
+      this.stepsReader,
+      this.distanceReader,
+      this.healthConnect});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  // This week's steps from Apple Health, one per day from Monday.
+  List<int>? _steps;
+  // This week's walking and running distance, in metres.
+  double? _distance;
+  String? _stepsKey;
+  bool _connecting = false;
+
+  bool get _healthShown =>
+      widget.stepsReader != null || AppleHealthService.instance.isAvailable;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    AppleHealthService.instance.changes.addListener(_readStepsAgain);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AppleHealthService.instance.changes.removeListener(_readStepsAgain);
+    super.dispose();
+  }
+
+  // Steps keep counting while the app is away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _readStepsAgain();
+  }
+
+  void _readStepsAgain() {
+    if (mounted) setState(() => _stepsKey = null);
+  }
+
+  void _loadSteps(String? uid, DateTime now) {
+    final monday = weekStart(now);
+    final key = '$uid|${monday.toIso8601String()}|${now.day}';
+    if (key == _stepsKey) return;
+    _stepsKey = key;
+    final reader =
+        widget.stepsReader ?? AppleHealthService.instance.readDailySteps;
+    reader(uid, monday).then((steps) {
+      if (mounted && _stepsKey == key) setState(() => _steps = steps);
+    });
+    final distance = widget.distanceReader ??
+        (widget.stepsReader == null
+            ? AppleHealthService.instance.readDistance
+            : null);
+    distance?.call(uid, monday, now).then((metres) {
+      if (mounted && _stepsKey == key) setState(() => _distance = metres);
+    });
+  }
+
+  Future<void> _connectHealth(String? uid) async {
+    if (uid == null || _connecting) {
+      _showStats();
+      return;
+    }
+    setState(() => _connecting = true);
+    final on =
+        await (widget.healthConnect ?? AppleHealthService.instance.enable)(uid);
+    if (!mounted) return;
+    setState(() {
+      _connecting = false;
+      _stepsKey = null;
+    });
+    if (!on) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Apple Health was not turned on. You can allow it in the Health app under Sharing → Apps.')));
+    }
+  }
+
   ColorScheme get _colors => Theme.of(context).colorScheme;
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
   Color get _panel =>
@@ -51,9 +150,125 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _start() {
-    final workouts = context.read<WorkoutNotifier>();
-    if (!workouts.isWorkoutActive) workouts.startWorkout();
+  /// "Finish your setup": the goal steps still waiting, with Drip. Tap opens
+  /// the next one; the menu can stop asking about it.
+  Widget _setupCard(List<SetupStep> open) {
+    final next = open.first;
+    final left = open.length;
+    return Material(
+      key: const ValueKey('home-setup-card'),
+      color: _dark ? _colors.surfaceContainer : AppColors.paleLavender,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openSetupStep(context, next),
+        child: Semantics(
+          button: true,
+          label: 'Finish your setup, $left left. ${GoalSetup.question(next)}',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+            child: Row(children: [
+              const Drip(size: 52),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Finish your setup · $left left',
+                          style: TextStyle(fontSize: 12, color: _muted)),
+                      const SizedBox(height: 2),
+                      Text(GoalSetup.question(next),
+                          maxLines: 2,
+                          style: const TextStyle(
+                              fontSize: 15.5,
+                              height: 1.2,
+                              fontWeight: FontWeight.w500)),
+                    ]),
+              ),
+              PopupMenuButton<String>(
+                key: const ValueKey('home-setup-menu'),
+                tooltip: 'Setup options',
+                icon: Icon(Icons.more_horiz_rounded, color: _muted),
+                onSelected: (_) {
+                  context
+                      .read<SettingsNotifier>()
+                      .markSetupStep(next, StepStatus.dismissed);
+                  showSetupDismissedNote(context);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                      value: 'dismiss', child: Text('Don’t ask again')),
+                ],
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Last month's wrap, featured on the 1st to 4th: opens the film.
+  Widget _wrapCard(DateTime month) {
+    final name = DateFormat('MMMM').format(month);
+    void open() {
+      final navigation = context.read<TabNavigationNotifier?>();
+      if (navigation != null) {
+        navigation.openWrap(month);
+      } else {
+        _showStats();
+      }
+    }
+
+    return Material(
+      key: const ValueKey('home-wrap-card'),
+      color: AppColors.ink,
+      borderRadius: BorderRadius.circular(28),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: open,
+        child: Semantics(
+          button: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+            child: Row(children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: const BoxDecoration(
+                    color: AppColors.lime, shape: BoxShape.circle),
+                child: const Icon(Icons.play_arrow_rounded,
+                    size: 28, color: AppColors.ink),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Your $name wrap is ready',
+                          maxLines: 2,
+                          style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white)),
+                      const SizedBox(height: 3),
+                      Text('Watch your month as a short film',
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              color: Colors.white.withValues(alpha: .7))),
+                    ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _start() async {
+    await context.read<WorkoutNotifier>().resumeOrStart();
+    if (!mounted) return;
     _push(const ActiveWorkoutScreen());
   }
 
@@ -124,9 +339,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Decorative gradients; each ends dark so white text stays readable.
   static const _routineGradients = [
-    [AppColors.lavender, Color(0xFF6741B2), Color(0xFF3D2468)],
+    [AppColors.lavender, AppColors.lavender, Color(0xFF3D2468)],
     [AppColors.coral, Color(0xFF9A3B8F), Color(0xFF3D2468)],
-    [Color(0xFF6741B2), Color(0xFF3D2468), AppColors.ink],
+    [AppColors.lavender, Color(0xFF3D2468), AppColors.ink],
   ];
 
   /// A tap opens the routine preview; starting stays an explicit action there.
@@ -254,7 +469,243 @@ class _HomeScreenState extends State<HomeScreen> {
             ])),
       );
 
-  Widget _weeklyProgress(WeeklyProgress progress) {
+  /// The greeting with the name woven in, the name in bold. Fades when it
+  /// changes, such as after a workout.
+  Widget _greeting(HomeGreeting greeting, String? name, {bool ready = true}) {
+    // Until history is read the line holds its place, blank, then fades in
+    // once, so it never switches from a guess to the real greeting.
+    final line = ready ? greeting.text(name) : '';
+    const style =
+        TextStyle(fontSize: 24, height: 1.22, fontWeight: FontWeight.w400);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      layoutBuilder: (current, previous) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previous, if (current != null) current]),
+      child: !ready
+          ? const SizedBox(key: ValueKey('greeting-loading'), height: 30)
+          : Semantics(
+              key: ValueKey(line),
+              header: true,
+              label: line,
+              excludeSemantics: true,
+              child: Text.rich(
+                key: const ValueKey('home-greeting'),
+                name == null || name.isEmpty
+                    ? TextSpan(text: greeting.noName)
+                    : TextSpan(children: [
+                        TextSpan(text: greeting.before),
+                        TextSpan(
+                            text: name,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        TextSpan(text: greeting.after),
+                      ]),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: _colors.onSurface),
+              ),
+            ),
+    );
+  }
+
+  /// A slim row in the weekly card: this week's steps from Apple Health,
+  /// with a tiny bar for each day. Asks to connect Health when it's off.
+  Widget _stepsTile(String? uid, DateTime now) {
+    final steps = _steps;
+    final badge = Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+          color: _dark ? _colors.primaryContainer : AppColors.paleLavender,
+          shape: BoxShape.circle),
+      child: Icon(PhosphorIconsRegular.footprints,
+          size: 17, color: _dark ? _colors.onSurface : AppColors.ink),
+    );
+    if (steps == null) {
+      return _card(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            badge,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_connecting ? 'Connecting…' : 'Connect Apple Health',
+                  style: const TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w500)),
+            ),
+            Text('steps', style: TextStyle(fontSize: 12, color: _muted)),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: _muted),
+          ]),
+        ),
+        key: const ValueKey('home-steps-connect'),
+        onTap: () => _connectHealth(uid),
+      );
+    }
+    final today = now.difference(weekStart(now)).inHours ~/ 24;
+    final total = steps.fold<int>(0, (a, b) => a + b);
+    final settings = context.read<SettingsNotifier>().userSettings;
+    final goal = settings.goals.dailySteps;
+    String k(int n) =>
+        n % 1000 == 0 ? '${n ~/ 1000}k' : '${(n / 1000).toStringAsFixed(1)}k';
+    final miles = settings.distanceUnit == DistanceUnit.miles;
+    final metres = _distance;
+    final distance = metres == null || metres <= 0
+        ? null
+        : '${(metres / (miles ? 1609.344 : 1000)).toStringAsFixed(1)} '
+            '${miles ? 'mi' : 'km'}';
+    // Bars scale to the best day, or the goal when that's higher.
+    final top = math.max(steps.fold<int>(1, math.max), goal ?? 0);
+    const barHeight = 30.0;
+    final track = _dark
+        ? _colors.surfaceContainerHighest
+        : AppColors.paleLavender.withValues(alpha: .55);
+    // Each day gets its own brand colour so the week reads at a glance.
+    const palette = [
+      AppColors.lavender,
+      AppColors.coral,
+      AppColors.lime,
+    ];
+    const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final chart = Semantics(
+      label: 'Steps each day this week'
+          '${goal == null ? '' : ', goal ${k(goal)} a day'}',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 7 * 10 + 6 * 5,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            height: barHeight,
+            child: Stack(children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < steps.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    Container(
+                      key: ValueKey('home-steps-bar-$i'),
+                      width: 10,
+                      height: barHeight,
+                      alignment: Alignment.bottomCenter,
+                      decoration: BoxDecoration(
+                          color: track, borderRadius: BorderRadius.circular(5)),
+                      child: i > today || steps[i] <= 0
+                          ? null
+                          : Container(
+                              height: math
+                                  .max(6, barHeight * steps[i] / top)
+                                  .toDouble(),
+                              decoration: BoxDecoration(
+                                  color: palette[i % palette.length]
+                                      .withValues(alpha: i == today ? 1 : .85),
+                                  borderRadius: BorderRadius.circular(5)),
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+              // The daily goal, as a faint dashed line across the week.
+              if (goal != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: barHeight * goal / top - 0.5,
+                  child: Row(children: [
+                    for (var d = 0; d < 14; d++) ...[
+                      if (d > 0) const SizedBox(width: 3),
+                      Expanded(
+                          child: Container(
+                              height: 1,
+                              color: (_dark ? Colors.white : AppColors.ink)
+                                  .withValues(alpha: .28))),
+                    ],
+                  ]),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 3),
+          Row(children: [
+            for (var i = 0; i < 7; i++) ...[
+              if (i > 0) const SizedBox(width: 5),
+              SizedBox(
+                width: 10,
+                child: Text(letters[i],
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 9,
+                        height: 1,
+                        fontWeight:
+                            i == today ? FontWeight.w700 : FontWeight.w400,
+                        color: i == today
+                            ? (_dark ? _colors.onSurface : AppColors.ink)
+                            : _muted)),
+              ),
+            ],
+          ]),
+        ]),
+      ),
+    );
+    return _card(
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(children: [
+          badge,
+          const SizedBox(width: 8),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  goal == null
+                      ? 'steps this week'
+                      : 'steps this week · goal ${k(goal)}/day',
+                  key: const ValueKey('home-steps-label'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: _muted)),
+              const SizedBox(height: 2),
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Text(NumberFormat('#,##0').format(total),
+                    key: const ValueKey('home-steps-total'),
+                    style: const TextStyle(
+                        fontSize: 20,
+                        height: 1.1,
+                        fontWeight: FontWeight.w500)),
+                if (distance != null) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Container(
+                      key: const ValueKey('home-steps-distance'),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                          color: AppColors.coral.withValues(alpha: .14),
+                          borderRadius: BorderRadius.circular(99)),
+                      child: Text(distance,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _dark
+                                  ? _colors.onSurface
+                                  : const Color(0xFFC7343B))),
+                    ),
+                  ),
+                ],
+              ]),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          chart,
+        ]),
+      ),
+      key: const ValueKey('home-steps'),
+      onTap: _showStats,
+    );
+  }
+
+  Widget _weeklyProgress(WeeklyProgress progress, {Widget? steps}) {
     final numbers = Column(children: [
       _weeklyNumber(
           '${progress.streak}', 'streak', Icons.local_fire_department_outlined),
@@ -270,19 +721,14 @@ class _HomeScreenState extends State<HomeScreen> {
         Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: Column(children: [
-              Row(children: [
-                const Expanded(
+              const Padding(
+                padding: EdgeInsets.fromLTRB(0, 10, 0, 2),
+                child: Align(
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text('Your weekly progress',
                         style: TextStyle(
                             fontSize: 17, fontWeight: FontWeight.w500))),
-                IconButton(
-                    tooltip: 'Edit weekly goal',
-                    onPressed: () => _push(const SettingsScreen()),
-                    icon: const Icon(Icons.more_vert_rounded, size: 20),
-                    style: IconButton.styleFrom(
-                        backgroundColor: _colors.surface,
-                        minimumSize: const Size(44, 44))),
-              ]),
+              ),
               const SizedBox(height: 8),
               LayoutBuilder(builder: (context, box) {
                 if (box.maxWidth < 285 ||
@@ -298,6 +744,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(flex: 7, child: gauge),
                     ]);
               }),
+              if (steps != null) ...[const SizedBox(height: 8), steps],
             ])),
         radius: 32,
         color: _lavenderPanel);
@@ -334,12 +781,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   spacing: 5,
                   runSpacing: 3,
                   children: [
-                    Text(value,
-                        style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w500,
-                            height: 1.15)),
-                    Text(label, style: TextStyle(fontSize: 12, color: _muted)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(value,
+                          style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w500,
+                              height: 1.15)),
+                    ),
+                    if (label.isNotEmpty)
+                      Text(label,
+                          style: TextStyle(fontSize: 12, color: _muted)),
                   ]),
             ])),
         key: ValueKey(id),
@@ -539,7 +991,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final templates = context.watch<TemplateNotifier>().templates;
     final user = context.watch<AuthNotifier?>()?.user;
     final displayName = user?.displayName?.trim();
-    final now = DateTime.now();
+    final now = widget.clock?.call() ?? DateTime.now();
+    if (_healthShown) _loadSteps(user?.uid, now);
+    // Goal steps still waiting; only once the account has started setup, so
+    // the full-screen welcome isn't doubled by a card.
+    final goals = settings.userSettings.goals;
+    final setupOpen = settings.userSettingsLoaded && goals.started
+        ? GoalSetup.open(goals, workouts: setupWorkoutCount(workouts), now: now)
+        : const <SetupStep>[];
     final history = workouts.workoutHistory
         .where((w) =>
             !w.isTestData &&
@@ -571,8 +1030,22 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList()
         .reversed
         .toList();
+    final firstName = HomeGreeting.firstName(displayName);
+    final greeting = HomeGreeting.pick(
+        now: now,
+        history: history,
+        progress: progress,
+        recordTimes: workouts.personalRecords
+            .where((r) => !r.isBaseline)
+            .map((r) => r.timestamp.toLocal()),
+        historyKnown: workouts.historyLoaded || history.isNotEmpty);
     final monthLabel = DateFormat('MMMM yyyy').format(now);
     final minutes = (month.totalSeconds / 60).round();
+    final featured = MonthlyWrap.featuredMonth(now);
+    final wrapMonth = featured != null &&
+            MonthlyStats.calculate(history, featured, now: now).workouts > 0
+        ? featured
+        : null;
     void showWorkouts({bool time = false}) => _sheet(
         time ? 'Workout time' : 'Workouts',
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -605,12 +1078,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _metric(
           id: 'home-monthly-time',
           icon: Icons.schedule_rounded,
+          // Minutes up to an hour, then hours and minutes: "1h 15m".
           value: month.timedWorkouts == 0
               ? '—'
               : minutes < 1
                   ? '<1'
-                  : '$minutes',
-          label: 'min',
+                  : minutes < 60
+                      ? '$minutes'
+                      : minutes % 60 == 0
+                          ? '${minutes ~/ 60}h'
+                          : '${minutes ~/ 60}h ${minutes % 60}m',
+          label: month.timedWorkouts > 0 && minutes >= 60 ? '' : 'min',
           accent: Colors.white,
           tint: AppColors.ink,
           onTap: () => showWorkouts(time: true)),
@@ -635,28 +1113,14 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('Hello,',
-                            style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w400,
-                                color: _colors.onSurface)),
-                        Text(
-                            displayName?.isNotEmpty == true
-                                ? '$displayName!'
-                                : 'Ready to train?',
-                            style: const TextStyle(
-                                fontSize: 24,
-                                height: 1.2,
-                                fontWeight: FontWeight.w500)),
-                      ])),
+                      child: _greeting(greeting, firstName,
+                          ready: workouts.historyLoaded || history.isNotEmpty)),
                   const SizedBox(width: 8),
                   IconButton(
-                      tooltip: 'Search exercises',
-                      onPressed: () => _push(const LibraryScreen()),
-                      icon: const Icon(Icons.search_rounded),
+                      key: const ValueKey('home-settings'),
+                      tooltip: 'Settings',
+                      onPressed: () => _push(const SettingsScreen()),
+                      icon: const Icon(Icons.settings_outlined),
                       style: IconButton.styleFrom(
                           backgroundColor: _panel,
                           minimumSize: const Size(48, 48))),
@@ -675,7 +1139,17 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: AppColors.ink)),
                 ]),
                 const SizedBox(height: 22),
-                _weeklyProgress(progress),
+                // On the 1st to 4th, last month's wrap leads Home.
+                if (wrapMonth != null) ...[
+                  _wrapCard(wrapMonth),
+                  const SizedBox(height: 14),
+                ],
+                if (setupOpen.isNotEmpty) ...[
+                  _setupCard(setupOpen),
+                  const SizedBox(height: 14),
+                ],
+                _weeklyProgress(progress,
+                    steps: _healthShown ? _stepsTile(user?.uid, now) : null),
                 const SizedBox(height: 4),
                 Wrap(
                     alignment: WrapAlignment.spaceBetween,

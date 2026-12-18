@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../widgets/duration_editor.dart';
 import '../widgets/exercise_media.dart';
 import '../models/template_model.dart';
 import '../models/workout_model.dart';
+import '../models/exercise_model.dart';
 import '../models/workout_result.dart';
 import '../state/exercise_db_notifier.dart';
 import '../state/settings_notifier.dart';
@@ -72,8 +74,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       id: exercise.exerciseId,
                       name: exercise.displayName,
                       targetSets: exercise.sets
-                          .where(
-                              (set) => set.isCompleted && !set.isSuperSetRest)
+                          .where((set) => set.isWorkingSet)
                           .length
                           .clamp(1, 100),
                     ))
@@ -174,7 +175,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   }
 
   Widget _hero(WorkoutResultData? data, int workoutNumber) {
-    final workout = widget.completedWorkout;
+    final workout = _saved(context.read<WorkoutNotifier>());
     String? image;
     for (final exercise in data?.exercises ?? const <WorkoutResultExercise>[]) {
       if (exercise.imageUrl != null && exercise.imageUrl!.isNotEmpty) {
@@ -274,8 +275,21 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     letterSpacing: -1.35)),
             const SizedBox(height: 15),
             Wrap(spacing: 20, runSpacing: 9, children: [
-              _heroFact(Icons.schedule_rounded,
-                  data?.durationLabel ?? _fallbackDuration()),
+              InkWell(
+                onTap: workout == null ? null : () => _editTime(workout),
+                borderRadius: BorderRadius.circular(8),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _heroFact(Icons.schedule_rounded,
+                      data?.durationLabel ?? _fallbackDuration()),
+                  if (workout != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(Icons.edit_outlined,
+                        size: 15,
+                        color: colors.onSurfaceVariant,
+                        semanticLabel: 'Edit time'),
+                  ],
+                ]),
+              ),
               _heroFact(Icons.drag_indicator_rounded,
                   'Your ${_ordinal(workoutNumber)} workout'),
             ]),
@@ -353,16 +367,16 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
             single ? constraints.maxWidth : (constraints.maxWidth - 10) / 2;
         final metrics = [
           _metric('${data.completedSets}', 'Completed sets',
-              Icons.done_all_rounded, const Color(0xFF6741B2)),
+              Icons.done_all_rounded, AppColors.lavender),
           _metric(
               '${data.streakWeeks} ${data.streakWeeks == 1 ? 'week' : 'weeks'}',
               'Weekly streak',
               Icons.trending_up_rounded,
-              const Color(0xFF6741B2)),
+              AppColors.lavender),
           _metric('${data.newRecordCount}', 'New PRs',
               Icons.emoji_events_outlined, AppColors.coral),
           _metric(data.volumeLabel, 'Lifting volume',
-              Icons.fitness_center_rounded, const Color(0xFF6741B2)),
+              Icons.fitness_center_rounded, AppColors.lavender),
         ];
         return Wrap(spacing: 10, runSpacing: 10, children: [
           for (final metric in metrics) SizedBox(width: width, child: metric),
@@ -423,7 +437,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       style: TextStyle(
                           color: exercise.isNewRecord
                               ? Colors.white
-                              : const Color(0xFF6741B2),
+                              : AppColors.lavender,
                           fontSize: 10,
                           fontWeight: FontWeight.w700))),
             ],
@@ -482,11 +496,40 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
             icon: const Icon(Icons.ios_share_rounded, size: 23)),
       ]));
 
+  /// The saved copy of the finished workout, so edits such as a corrected
+  /// time show here straight away.
+  WorkoutLog? _saved(WorkoutNotifier workouts) {
+    final finished = widget.completedWorkout;
+    if (finished == null) return null;
+    return workouts.workoutHistory
+            .where((w) => w.id == finished.id)
+            .firstOrNull ??
+        finished;
+  }
+
+  Future<void> _editTime(WorkoutLog workout) async {
+    final seconds = await showDurationEditor(context, workout.durationSeconds);
+    if (seconds == null || !mounted) return;
+    try {
+      await context
+          .read<WorkoutNotifier>()
+          .updateWorkoutDuration(workout, seconds);
+      _message('Time updated');
+    } catch (_) {
+      _message('Could not save the time. Please try again.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final workout = widget.completedWorkout;
     final workouts = context.watch<WorkoutNotifier>();
+    final workout = _saved(workouts);
     final settings = context.watch<SettingsNotifier>();
+    final catalog = {
+      for (final e in context.watch<ExerciseDbNotifier?>()?.exercises ??
+          const <Exercise>[])
+        e.id: e
+    };
     final data = workout == null
         ? null
         : WorkoutResultData.fromWorkout(
@@ -496,11 +539,10 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
             weightUnit: settings.weightSuffix,
             distanceUnit: settings.distanceSuffix,
             weeklyGoals: settings.userSettings.weeklyGoals,
-            catalogNames: <String, String>{
-              for (final e
-                  in context.watch<ExerciseDbNotifier?>()?.exercises ?? [])
-                e.id: e.name
+            catalogNames: {
+              for (final entry in catalog.entries) entry.key: entry.value.name
             },
+            catalog: catalog,
           );
     return Scaffold(
       backgroundColor: dark ? colors.surface : const Color(0xFFF5F5F8),
@@ -530,13 +572,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                           child: Text(
                               '${data.exerciseCount} ${data.exerciseCount == 1 ? 'Exercise' : 'Exercises'}',
                               style: const TextStyle(
-                                  color: Color(0xFF6741B2),
+                                  color: AppColors.lavender,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600)),
                         ),
                         const Text('Best Set',
                             style: TextStyle(
-                                color: Color(0xFF6741B2),
+                                color: AppColors.lavender,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600)),
                       ]),

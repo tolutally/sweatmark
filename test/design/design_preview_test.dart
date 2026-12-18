@@ -72,6 +72,8 @@ class DesignWorkouts extends Workouts {
 
 class DesignSettings extends Preferences {
   @override
+  bool get userSettingsLoaded => true;
+  @override
   UserSettings get userSettings =>
       const UserSettings(weightUnit: WeightUnit.kg);
   @override

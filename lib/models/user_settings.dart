@@ -1,13 +1,23 @@
+import 'user_goals.dart';
+
 /// User preference settings for units and display
 class UserSettings {
   final Map<String, int> weeklyGoals;
   final DistanceUnit distanceUnit;
   final WeightUnit weightUnit;
 
+  /// Where cardio in Stats comes from when Apple Health is on.
+  final CardioSource cardioSource;
+
+  /// Goals and body numbers from goal setup; all optional.
+  final UserGoals goals;
+
   const UserSettings({
     this.weeklyGoals = const {},
     this.distanceUnit = DistanceUnit.miles,
     this.weightUnit = WeightUnit.lb,
+    this.cardioSource = CardioSource.both,
+    this.goals = const UserGoals(),
   });
 
   factory UserSettings.fromJson(Map<String, dynamic> json) {
@@ -22,6 +32,13 @@ class UserSettings {
         (e) => e.name == json['weightUnit'],
         orElse: () => WeightUnit.lb,
       ),
+      cardioSource: CardioSource.values.firstWhere(
+        (e) => e.name == json['cardioSource'],
+        orElse: () => CardioSource.both,
+      ),
+      goals: json['goals'] is Map
+          ? UserGoals.fromJson(json['goals'] as Map)
+          : const UserGoals(),
     );
   }
 
@@ -29,17 +46,23 @@ class UserSettings {
         'weeklyGoals': weeklyGoals,
         'distanceUnit': distanceUnit.name,
         'weightUnit': weightUnit.name,
+        'cardioSource': cardioSource.name,
+        'goals': goals.toJson(),
       };
 
   UserSettings copyWith({
     Map<String, int>? weeklyGoals,
     DistanceUnit? distanceUnit,
     WeightUnit? weightUnit,
+    CardioSource? cardioSource,
+    UserGoals? goals,
   }) {
     return UserSettings(
       weeklyGoals: weeklyGoals ?? this.weeklyGoals,
       distanceUnit: distanceUnit ?? this.distanceUnit,
       weightUnit: weightUnit ?? this.weightUnit,
+      cardioSource: cardioSource ?? this.cardioSource,
+      goals: goals ?? this.goals,
     );
   }
 
@@ -112,4 +135,14 @@ enum DistanceUnit {
 enum WeightUnit {
   lb,
   kg,
+}
+
+/// Cardio in Stats: logged cardio exercises, Apple Health movement, or both.
+enum CardioSource {
+  both,
+  logs,
+  health;
+
+  bool get usesLogs => this != CardioSource.health;
+  bool get usesHealth => this != CardioSource.logs;
 }

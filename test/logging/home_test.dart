@@ -23,9 +23,13 @@ class Workouts extends ChangeNotifier implements WorkoutNotifier {
   @override
   List<WorkoutLog> get workoutHistory => [];
   @override
+  bool get historyLoaded => true;
+  @override
   List<PersonalRecord> get personalRecords => PRService.records(workoutHistory);
   @override
   bool get isWorkoutActive => false;
+  @override
+  bool get isTimerPaused => false;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -35,6 +39,8 @@ class Settings extends ChangeNotifier implements SettingsNotifier {
   String get weightSuffix => 'kg';
   @override
   String get distanceSuffix => 'km';
+  @override
+  bool get userSettingsLoaded => true;
   @override
   UserSettings get userSettings => const UserSettings();
   @override

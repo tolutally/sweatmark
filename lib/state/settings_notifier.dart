@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/user_goals.dart';
 import '../models/user_settings.dart';
 
 class SettingsNotifier extends SessionNotifier {
@@ -264,21 +265,52 @@ class SettingsNotifier extends SessionNotifier {
     }));
   }
 
-  Future<void> setWeeklyGoal(int goal, {DateTime? now}) async {
+  /// Sets the weekly workout goal from next week, or from this week with
+  /// [fromThisWeek] (goal setup, before the week has a goal of its own).
+  Future<void> setWeeklyGoal(int goal,
+      {DateTime? now, bool fromThisWeek = false}) async {
     if (goal < 1 || goal > 14) throw ArgumentError.value(goal);
     final week = weekStart(now ?? DateTime.now());
-    final next = DateTime(week.year, week.month, week.day + 7);
+    final from =
+        fromThisWeek ? week : DateTime(week.year, week.month, week.day + 7);
     _userSettings = _userSettings.copyWith(weeklyGoals: {
-      ..._userSettings.weeklyGoals,
-      weekKey(next): goal,
+      for (final e in _userSettings.weeklyGoals.entries)
+        // A goal set for next week is replaced by one from this week.
+        if (!fromThisWeek || e.key.compareTo(weekKey(from)) < 0) e.key: e.value,
+      weekKey(from): goal,
     });
     await _saveUserSettings();
     notifyListeners();
   }
 
+  /// Saves new goal answers and/or step states.
+  Future<void> setGoals(UserGoals goals) async {
+    _userSettings = _userSettings.copyWith(goals: goals);
+    notifyListeners();
+    await _saveUserSettings();
+  }
+
+  /// Marks a goal-setup step done, skipped or dismissed.
+  Future<void> markSetupStep(SetupStep step, StepStatus status,
+      {DateTime? now}) {
+    final goals = _userSettings.goals;
+    final current = goals.step(step);
+    return setGoals(goals.withStep(
+        step,
+        current.copyWith(
+            status: status, dueAt: current.dueAt ?? now ?? DateTime.now())));
+  }
+
   /// Update distance unit
   Future<void> setDistanceUnit(DistanceUnit unit) async {
     _userSettings = _userSettings.copyWith(distanceUnit: unit);
+    notifyListeners();
+    await _saveUserSettings();
+  }
+
+  /// Where cardio in Stats comes from when Apple Health is on.
+  Future<void> setCardioSource(CardioSource source) async {
+    _userSettings = _userSettings.copyWith(cardioSource: source);
     notifyListeners();
     await _saveUserSettings();
   }
