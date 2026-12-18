@@ -7,7 +7,7 @@ import '../theme/app_theme.dart';
 /// Which side of the pill the pointer sits on, and where the pill lines up.
 enum TipAlign { start, center, end }
 
-/// A one-off micro tip: a slim purple pill with a lime sparkle, a few
+/// A one-off micro tip: a slim lavender pill with a lime sparkle, a few
 /// words and a tiny ×, pointing at what it explains. Takes no room once
 /// it has been seen.
 class MicroTip extends StatefulWidget {
@@ -37,7 +37,7 @@ class MicroTip extends StatefulWidget {
     this.padding = const EdgeInsets.only(top: 2, bottom: 8),
   });
 
-  static const purple = Color(0xFF6741B2);
+  static const purple = AppColors.lavender;
 
   @override
   State<MicroTip> createState() => _MicroTipState();
@@ -149,7 +149,7 @@ class _MicroTipState extends State<MicroTip> {
                   fontSize: 11.5,
                   height: 1.25,
                   fontWeight: FontWeight.w500,
-                  color: Colors.white)),
+                  color: AppColors.ink)),
         ),
         const SizedBox(width: 2),
         Semantics(
@@ -167,10 +167,10 @@ class _MicroTipState extends State<MicroTip> {
                 width: 16,
                 height: 16,
                 decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
+                    color: AppColors.ink.withValues(alpha: 0.12),
                     shape: BoxShape.circle),
                 child: const Icon(Icons.close_rounded,
-                    size: 10, color: Colors.white),
+                    size: 10, color: AppColors.ink),
               ),
             ),
           ),

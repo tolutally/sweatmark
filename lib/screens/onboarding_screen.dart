@@ -209,9 +209,8 @@ class _OnboardingPage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final tint = page.accent.withValues(alpha: dark ? .22 : .26);
-    final iconColor = page.accent == AppColors.coral
-        ? AppColors.coral
-        : const Color(0xFF6741B2);
+    final iconColor =
+        page.accent == AppColors.coral ? AppColors.coral : AppColors.lavender;
     Widget bubble(IconData icon, double size) => Container(
           width: size,
           height: size,

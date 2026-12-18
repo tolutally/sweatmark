@@ -69,10 +69,7 @@ class _KeyboardDoneBarState extends State<KeyboardDoneBar> {
                 key: const ValueKey('keyboard-done'),
                 onPressed: () => FocusManager.instance.primaryFocus?.unfocus(),
                 style: TextButton.styleFrom(
-                    foregroundColor:
-                        Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.lavender
-                            : const Color(0xFF6741B2),
+                    foregroundColor: AppColors.lavender,
                     textStyle: const TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w600)),
                 child: const Text('Done'),

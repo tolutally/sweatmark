@@ -128,7 +128,7 @@ class DripPainter extends CustomPainter {
   const DripPainter({required this.mood, this.t = 0, this.blink = 0});
 
   static const body = AppColors.lavender;
-  static const deep = Color(0xFF6741B2);
+  static const deep = AppColors.lavender;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -180,7 +180,7 @@ class DripPainter extends CustomPainter {
           ..shader = const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFFC3B4F7), body, Color(0xFF8B6BE0)])
+                  colors: [Color(0xFFC3B4F7), body, Color(0xFFC3B4F7)])
               .createShader(Offset.zero & size));
     // Shine.
     canvas.drawOval(

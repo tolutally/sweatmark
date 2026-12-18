@@ -118,7 +118,7 @@ class WorkoutShareCard extends StatelessWidget {
 
   static const _cardioHeight = 98.0;
 
-  static const _cardioSoft = Color(0xFFEDE6FF);
+  static const _cardioSoft = Color(0xFF4A4553);
 
   static Widget _cardioMetric(String value, String label,
           {bool accent = false}) =>
@@ -135,7 +135,7 @@ class WorkoutShareCard extends StatelessWidget {
                       fontSize: 22,
                       height: 1.1,
                       fontWeight: FontWeight.w700,
-                      color: accent ? AppColors.lime : Colors.white)),
+                      color: AppColors.ink)),
             ),
           ),
           Text(label,
@@ -164,7 +164,11 @@ class WorkoutShareCard extends StatelessWidget {
           gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [_purple, Color(0xFF8B6BE0), AppColors.lavender]),
+              colors: [
+                AppColors.lavender,
+                Color(0xFFC3B4F7),
+                AppColors.paleLavender
+              ]),
           borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -181,7 +185,7 @@ class WorkoutShareCard extends StatelessWidget {
               style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white)),
+                  color: AppColors.ink)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(activities,

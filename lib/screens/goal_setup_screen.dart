@@ -690,7 +690,7 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
                 style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
-                    color: selected ? Colors.white : colors.onSurface)),
+                    color: selected ? AppColors.ink : colors.onSurface)),
           ]),
         ),
       ),
