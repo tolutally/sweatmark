@@ -339,9 +339,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // Decorative gradients; each ends dark so white text stays readable.
   static const _routineGradients = [
-    [AppColors.lavender, Color(0xFF6741B2), Color(0xFF3D2468)],
+    [AppColors.lavender, AppColors.lavender, Color(0xFF3D2468)],
     [AppColors.coral, Color(0xFF9A3B8F), Color(0xFF3D2468)],
-    [Color(0xFF6741B2), Color(0xFF3D2468), AppColors.ink],
+    [AppColors.lavender, Color(0xFF3D2468), AppColors.ink],
   ];
 
   /// A tap opens the routine preview; starting stays an explicit action there.

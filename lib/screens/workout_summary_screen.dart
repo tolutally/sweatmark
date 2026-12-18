@@ -367,16 +367,16 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
             single ? constraints.maxWidth : (constraints.maxWidth - 10) / 2;
         final metrics = [
           _metric('${data.completedSets}', 'Completed sets',
-              Icons.done_all_rounded, const Color(0xFF6741B2)),
+              Icons.done_all_rounded, AppColors.lavender),
           _metric(
               '${data.streakWeeks} ${data.streakWeeks == 1 ? 'week' : 'weeks'}',
               'Weekly streak',
               Icons.trending_up_rounded,
-              const Color(0xFF6741B2)),
+              AppColors.lavender),
           _metric('${data.newRecordCount}', 'New PRs',
               Icons.emoji_events_outlined, AppColors.coral),
           _metric(data.volumeLabel, 'Lifting volume',
-              Icons.fitness_center_rounded, const Color(0xFF6741B2)),
+              Icons.fitness_center_rounded, AppColors.lavender),
         ];
         return Wrap(spacing: 10, runSpacing: 10, children: [
           for (final metric in metrics) SizedBox(width: width, child: metric),
@@ -437,7 +437,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       style: TextStyle(
                           color: exercise.isNewRecord
                               ? Colors.white
-                              : const Color(0xFF6741B2),
+                              : AppColors.lavender,
                           fontSize: 10,
                           fontWeight: FontWeight.w700))),
             ],
@@ -572,13 +572,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                           child: Text(
                               '${data.exerciseCount} ${data.exerciseCount == 1 ? 'Exercise' : 'Exercises'}',
                               style: const TextStyle(
-                                  color: Color(0xFF6741B2),
+                                  color: AppColors.lavender,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600)),
                         ),
                         const Text('Best Set',
                             style: TextStyle(
-                                color: Color(0xFF6741B2),
+                                color: AppColors.lavender,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600)),
                       ]),

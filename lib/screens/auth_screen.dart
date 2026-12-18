@@ -31,7 +31,7 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  static const _interactive = Color(0xFF6741B2);
+  static const _interactive = AppColors.lavender;
 
   void _switchMode() {
     _formKey.currentState?.reset();

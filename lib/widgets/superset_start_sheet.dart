@@ -63,7 +63,7 @@ class SupersetStartSheet extends StatefulWidget {
 }
 
 class _SupersetStartSheetState extends State<SupersetStartSheet> {
-  static const _purple = Color(0xFF6741B2);
+  static const _purple = AppColors.lavender;
 
   bool? _sameMuscle; // null until a kind is picked
   bool _loading = false;

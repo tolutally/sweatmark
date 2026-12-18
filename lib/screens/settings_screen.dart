@@ -526,7 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       icon: PhosphorIconsRegular.heartbeat,
                       iconColor: _isDark ? colors.onSurface : AppColors.ink,
                       iconBackground: AppColors.lime.withValues(alpha: .45),
-                      activeColor: const Color(0xFF6741B2),
+                      activeColor: AppColors.lavender,
                       value: _healthOn,
                       onChanged: _setHealth,
                       details: _healthOn

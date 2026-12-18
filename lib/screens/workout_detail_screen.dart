@@ -745,7 +745,7 @@ class _DayRing extends StatelessWidget {
           ),
           child: trained
               ? const Icon(Icons.check_rounded,
-                  size: 16, color: Color(0xFF6741B2))
+                  size: 16, color: AppColors.lavender)
               : null,
         ),
         const SizedBox(height: 8),

@@ -323,8 +323,8 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                                color: const Color(0xFF6741B2)
-                                    .withValues(alpha: .14),
+                                color:
+                                    AppColors.lavender.withValues(alpha: .14),
                                 blurRadius: 30,
                                 offset: const Offset(0, 12)),
                           ]),
@@ -459,7 +459,7 @@ class _ExportOverlay extends StatelessWidget {
                   value: progress,
                   strokeWidth: 6,
                   strokeCap: StrokeCap.round,
-                  color: const Color(0xFF6741B2),
+                  color: AppColors.lavender,
                   backgroundColor: AppColors.paleLavender),
             ),
             const SizedBox(height: 14),

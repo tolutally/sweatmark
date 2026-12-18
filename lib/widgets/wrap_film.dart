@@ -105,7 +105,7 @@ class WrapFilm extends StatelessWidget {
   }) : script = script ?? WrapFilmScript.of(wrap);
 
   static const size = Size(360, 640);
-  static const purple = Color(0xFF6741B2);
+  static const purple = AppColors.lavender;
   static const _muted = AppColors.referenceMuted;
   static final _number = NumberFormat.decimalPattern();
 
@@ -371,7 +371,7 @@ class WrapFilm extends StatelessWidget {
                       style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white)),
+                          color: AppColors.ink)),
                 ),
                 const SizedBox(width: 10),
                 _circle(34, AppColors.lime),
@@ -431,7 +431,7 @@ class WrapFilm extends StatelessWidget {
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                     color: index >= 0 && pop > .5
-                        ? Colors.white
+                        ? AppColors.ink
                         : AppColors.ink.withValues(alpha: .4))),
           ]);
     }
@@ -715,7 +715,7 @@ class WrapFilm extends StatelessWidget {
                       style: const TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white)),
+                          color: AppColors.ink)),
                 )),
           ),
         ]);
@@ -921,7 +921,7 @@ class WrapFilm extends StatelessWidget {
     // A bubble chart: the most-trained muscle is the biggest bubble.
     const layout = [
       (Offset(0, 0), 190.0, AppColors.lime, AppColors.ink),
-      (Offset(160, 150), 140.0, Color(0xFF6741B2), Colors.white),
+      (Offset(160, 150), 140.0, AppColors.lavender, AppColors.ink),
       (Offset(24, 200), 108.0, AppColors.coral, Colors.white),
     ];
     return Column(

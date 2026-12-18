@@ -55,7 +55,7 @@ class MonthlyWrapCard extends StatelessWidget {
   static const _chip = Color(0xFFF3F2F6);
 
   /// The app's deeper purple (its accent color), for the active-days ring.
-  static const purple = Color(0xFF6741B2);
+  static const purple = AppColors.lavender;
   static final _number = NumberFormat.decimalPattern();
 
   /// "23 min" or "4.2 hrs", split so the unit can be set smaller.

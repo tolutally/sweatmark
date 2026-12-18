@@ -183,7 +183,7 @@ class _HoldTimeInputState extends State<HoldTimeInput> {
             child: Icon(
               _running ? Icons.stop_rounded : Icons.play_arrow_rounded,
               size: 18,
-              color: _running ? Colors.white : const Color(0xFF6741B2),
+              color: _running ? Colors.white : AppColors.lavender,
             ),
           ),
         ),
