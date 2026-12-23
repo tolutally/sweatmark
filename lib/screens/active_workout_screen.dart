@@ -2140,6 +2140,7 @@ class _ExerciseWorkoutCardState extends State<_ExerciseWorkoutCard> {
                           icon: PhosphorIconsBold.arrowsClockwise,
                           label: 'Superset',
                           fill: _softPill(context),
+                          foreground: Theme.of(context).colorScheme.onSurface,
                           onTap: () => _showSuperSetOptions(
                               context, notifier, widget.exercise.id),
                         ),
@@ -3664,12 +3665,15 @@ class _ActionPill extends StatelessWidget {
   final String? label;
   final String? tooltip;
   final Color fill;
+  // Ink suits the bright fills; pass a theme color when the fill goes dark.
+  final Color foreground;
   final VoidCallback onTap;
   const _ActionPill(
       {required this.icon,
       this.label,
       this.tooltip,
       required this.fill,
+      this.foreground = AppColors.ink,
       required this.onTap});
 
   @override
@@ -3685,17 +3689,17 @@ class _ActionPill extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: label == null ? 16 : 12),
           alignment: Alignment.center,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 17, color: AppColors.ink),
+            Icon(icon, size: 17, color: foreground),
             if (label != null) ...[
               const SizedBox(width: 6),
               Flexible(
                 child: Text(label!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink)),
+                        color: foreground)),
               ),
             ],
           ]),
