@@ -166,9 +166,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 FilledButton(
                   onPressed: _finish,
                   style: FilledButton.styleFrom(
-                    backgroundColor:
-                        dark ? colors.surfaceContainerHighest : AppColors.ink,
-                    foregroundColor: Colors.white,
+                    backgroundColor: dark
+                        ? colors.surfaceContainerHighest
+                        : AppColors.paleLavender,
+                    foregroundColor: colors.onSurface,
                     minimumSize: const Size(150, 56),
                     shape: const StadiumBorder(),
                     textStyle: const TextStyle(

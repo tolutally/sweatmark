@@ -214,11 +214,10 @@ ThemeData _buildTheme(bool dark) {
   );
   final type = _type.apply(
       fontFamily: 'General Sans', bodyColor: text, displayColor: text);
-  final action = dark ? AppColors.lavender : AppColors.ink;
-  final onAction = dark ? AppColors.ink : Colors.white;
   final buttonStyle = FilledButton.styleFrom(
-    backgroundColor: action,
-    foregroundColor: onAction,
+    // Dark text: white on this lavender is too hard to read.
+    backgroundColor: AppColors.lavender,
+    foregroundColor: AppColors.ink,
     disabledBackgroundColor: scheme.surfaceContainerHighest,
     disabledForegroundColor: muted,
     minimumSize: const Size(44, 48),

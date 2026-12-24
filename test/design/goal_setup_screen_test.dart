@@ -104,7 +104,7 @@ Future<void> _save(WidgetTester tester, String name) async {
 
 void main() {
   for (final (name, theme, fill, label) in [
-    ('light', lightTheme, AppColors.ink, Colors.white),
+    ('light', lightTheme, AppColors.lavender, AppColors.ink),
     ('dark', darkTheme, AppColors.lavender, AppColors.ink),
   ]) {
     testWidgets('the Next button stands out in $name mode', (tester) async {

@@ -399,17 +399,16 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
                         ? null
                         : () => _shareVideo(buttonContext),
                     style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.ink,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor:
-                            AppColors.ink.withValues(alpha: .5),
-                        disabledForegroundColor: Colors.white70,
+                        backgroundColor: AppColors.lavender,
+                        foregroundColor: AppColors.ink,
+                        disabledBackgroundColor: AppColors.paleLavender,
+                        disabledForegroundColor:
+                            AppColors.ink.withValues(alpha: .7),
                         minimumSize: const Size.fromHeight(52),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(99))),
                     icon: ready
-                        ? const Icon(Icons.ios_share_rounded,
-                            size: 20, color: AppColors.lime)
+                        ? const Icon(Icons.ios_share_rounded, size: 20)
                         : SizedBox(
                             width: 20,
                             height: 20,
@@ -417,8 +416,8 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
                                 ? CircularProgressIndicator(
                                     value: progress,
                                     strokeWidth: 2.5,
-                                    color: AppColors.lime,
-                                    backgroundColor: Colors.white24)
+                                    color: AppColors.ink,
+                                    backgroundColor: Colors.white54)
                                 : const Icon(Icons.movie_creation_outlined,
                                     size: 20)),
                     label: Text(
