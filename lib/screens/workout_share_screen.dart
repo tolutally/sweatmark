@@ -121,7 +121,7 @@ class WorkoutShareCard extends StatelessWidget {
   static const _cardioSoft = Color(0xFF4A4553);
 
   static Widget _cardioMetric(String value, String label,
-          {bool accent = false}) =>
+          {bool accent = false, bool small = false}) =>
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
@@ -132,7 +132,7 @@ class WorkoutShareCard extends StatelessWidget {
               child: Text(value,
                   maxLines: 1,
                   style: TextStyle(
-                      fontSize: 22,
+                      fontSize: small ? 18 : 22,
                       height: 1.1,
                       fontWeight: FontWeight.w700,
                       color: AppColors.ink)),
@@ -144,13 +144,14 @@ class WorkoutShareCard extends StatelessWidget {
         ]),
       );
 
-  /// Time, distance and heart rate of the cardio on the brand purple
+  /// Time, distance, incline and heart rate of the cardio on the brand purple
   /// gradient, with the first number in lime.
   static Widget _cardioBlock(WorkoutResultCardio cardio) {
     final metrics = [
       if (cardio.timeLabel != null) (cardio.timeLabel!, 'cardio time'),
       if (cardio.distanceLabel != null) (cardio.distanceLabel!, 'distance'),
       if (cardio.reps > 0) ('${cardio.reps}', 'reps'),
+      if (cardio.inclineLabel != null) (cardio.inclineLabel!, 'incline'),
       if (cardio.averageHeartRate != null)
         ('${cardio.averageHeartRate}', 'avg bpm'),
     ];
@@ -200,8 +201,12 @@ class WorkoutShareCard extends StatelessWidget {
           if (metrics.isEmpty)
             _cardioMetric('Done', 'no time or distance saved', accent: true)
           else
-            for (var i = 0; i < metrics.length; i++)
-              _cardioMetric(metrics[i].$1, metrics[i].$2, accent: i == 0),
+            for (var i = 0; i < metrics.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              // Four numbers share the row at one smaller size.
+              _cardioMetric(metrics[i].$1, metrics[i].$2,
+                  accent: i == 0, small: metrics.length > 3),
+            ],
         ]),
       ]),
     );

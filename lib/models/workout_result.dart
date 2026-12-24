@@ -90,8 +90,12 @@ class WorkoutResultData {
         .map((record) => record.key)
         .toSet();
     final rows = <WorkoutResultExercise>[];
-    Exercise? definition(String id) =>
-        catalog[id] ?? catalog[ExerciseCatalog.canonicalId(id)];
+    // [catalog] is whatever the exercise browser last listed, often nothing,
+    // so the full bundled catalog backs it up.
+    Exercise? definition(String id, String? name) =>
+        catalog[id] ??
+        catalog[ExerciseCatalog.canonicalId(id)] ??
+        ExerciseCatalog.find(id, name: name);
     final primarySets = <String, int>{};
     final secondarySets = <String, int>{};
     final cardioNames = <String>[];
@@ -170,12 +174,12 @@ class WorkoutResultData {
             !hasNewRecord && exerciseRecords.any((record) => record.isBaseline),
       ));
       final row = rows.last;
-      final known = definition(group.key);
+      final known = definition(group.key, names.firstOrNull);
       if (!cardio) {
         final group0 = snapshots
                 .map((e) => e.muscleGroup?.trim())
                 .whereType<String>()
-                .where((m) => m.isNotEmpty)
+                .where((m) => MonthlyStats.normalizeMuscle(m) != 'Unspecified')
                 .firstOrNull ??
             known?.muscleGroup ??
             '';
@@ -424,6 +428,10 @@ class WorkoutResultCardio {
   /// or distance.
   final int reps;
 
+  /// "12%", or "5–12%" when it changed between sessions; null when no
+  /// incline was logged.
+  final String? inclineLabel;
+
   /// Average of the heart rates logged on the cardio exercises.
   final int? averageHeartRate;
 
@@ -432,6 +440,7 @@ class WorkoutResultCardio {
     required this.seconds,
     this.distanceLabel,
     this.reps = 0,
+    this.inclineLabel,
     this.averageHeartRate,
   });
 
@@ -450,6 +459,14 @@ class WorkoutResultCardio {
       km += distance * (set.distanceUnit == 'mi' ? 1.609344 : 1);
       known++;
     }
+    final inclines = [
+      for (final set in sets)
+        if (set.incline != null && set.incline!.isFinite && set.incline! > 0)
+          set.incline!
+    ]..sort();
+    final percent = NumberFormat('0.#');
+    final lowest = inclines.isEmpty ? '' : percent.format(inclines.first);
+    final highest = inclines.isEmpty ? '' : percent.format(inclines.last);
     final displayUnit = unit == 'mi' ? 'mi' : 'km';
     final distance = km / (displayUnit == 'mi' ? 1.609344 : 1);
     return WorkoutResultCardio(
@@ -459,6 +476,11 @@ class WorkoutResultCardio {
           ? '${NumberFormat('#,##0.##').format(distance)} $displayUnit'
           : null,
       reps: seconds == 0 && known == 0 ? reps : 0,
+      inclineLabel: inclines.isEmpty
+          ? null
+          : lowest == highest
+              ? '$highest%'
+              : '$lowest–$highest%',
       averageHeartRate: heartRates.isEmpty
           ? null
           : (heartRates.reduce((a, b) => a + b) / heartRates.length).round(),

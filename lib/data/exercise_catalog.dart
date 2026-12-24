@@ -60,6 +60,7 @@ class ExerciseCatalog {
   static List<Exercise>? _exercises;
   static Future<List<Exercise>>? _loading;
   static Map<String, String> _bySignature = {};
+  static Map<String, Exercise> _byId = {};
 
   static List<Exercise> get loaded => _exercises ?? const [];
 
@@ -102,12 +103,14 @@ class ExerciseCatalog {
       }
     }
     _bySignature = index;
+    _byId = {for (final exercise in exercises) exercise.id: exercise};
   }
 
   static void reset() {
     _exercises = null;
     _loading = null;
     _bySignature = {};
+    _byId = {};
     _libraryNames = {};
   }
 
@@ -139,6 +142,16 @@ class ExerciseCatalog {
     if (key.isEmpty) return id;
     return _bySignature[signature(key)] ?? id;
   }
+
+  /// The catalog entry for a logged exercise: by ID, an older ID, or the same
+  /// name. For facts about the movement, such as its muscles; custom exercises
+  /// still keep their own records.
+  static Exercise? find(String id, {String? name}) =>
+      _byId[id] ??
+      _byId[canonicalId(id, name: name)] ??
+      (name == null || name.trim().isEmpty
+          ? null
+          : _byId[_bySignature[signature(name)]]);
 
   static bool sameExercise(String a, String b,
           {String? nameA, String? nameB}) =>

@@ -707,6 +707,12 @@ class WorkoutNotifier extends SessionNotifier {
     _touch();
     if (_currentWorkout == null) return;
 
+    // Callers pass what the exercise browser last listed, often nothing; the
+    // full catalog knows the type, so cardio starts as cardio. An exercise the
+    // user made only borrows the muscle of a catalog one with the same name.
+    final known = ExerciseCatalog.find(exerciseId ?? '', name: name);
+    if (!(exerciseId ?? '').startsWith('custom_')) exerciseDefinition ??= known;
+
     // Try to find the exercise in the database, or create a custom one
     final exerciseData = EXERCISE_LIBRARY.firstWhere(
       (e) => (e['name'] as String).toLowerCase() == name.toLowerCase(),
@@ -735,6 +741,7 @@ class WorkoutNotifier extends SessionNotifier {
       exerciseId: exerciseId ?? exerciseData['id'] as String,
       exerciseName: exerciseDefinition?.name ?? exerciseData['name'] as String?,
       muscleGroup: exerciseDefinition?.muscleGroup ??
+          known?.muscleGroup ??
           exerciseData['muscleGroup'] as String?,
       equipment:
           exerciseDefinition?.equipment ?? exerciseData['equipment'] as String?,

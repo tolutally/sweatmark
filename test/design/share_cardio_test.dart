@@ -15,7 +15,7 @@ WorkoutSet _lift(double kg, int reps) =>
     WorkoutSet(weight: kg, weightUnit: 'kg', reps: reps, isCompleted: true);
 
 WorkoutExerciseLog _cardio(String id, String name,
-        {int seconds = 0, double? km, int? bpm}) =>
+        {int seconds = 0, double? km, int? bpm, double? incline}) =>
     WorkoutExerciseLog(
         exerciseId: id,
         exerciseName: name,
@@ -27,6 +27,7 @@ WorkoutExerciseLog _cardio(String id, String name,
               durationSeconds: seconds,
               distance: km,
               distanceUnit: km == null ? null : 'km',
+              incline: incline,
               isCompleted: true)
         ]);
 
@@ -69,6 +70,19 @@ final _mixed = [
   _cardio('rower', 'Rowing Machine', seconds: 600, km: 2, bpm: 140),
 ];
 
+Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
+  if (!const bool.fromEnvironment('CAPTURE_DESIGN')) return;
+  await tester.runAsync(() async {
+    final image =
+        await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary)
+            .toImage(pixelRatio: 3);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await File('${Directory.systemTemp.path}/share-$name.png')
+        .writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -90,6 +104,49 @@ void main() {
     expect(cardio.distanceLabel, '5.4 km');
     expect(cardio.averageHeartRate, 146);
     expect(_result(_mixed.take(2).toList()).cardio, isNull);
+  });
+
+  test('incline shows as logged, or as a range when it changed', () {
+    String? incline(List<double?> values) => _result([
+          for (final (i, value) in values.indexed)
+            _cardio('walk$i', 'Incline Treadmill Walk $i',
+                seconds: 600, incline: value)
+        ]).cardio!.inclineLabel;
+    expect(incline([12]), '12%');
+    expect(incline([7.5]), '7.5%');
+    expect(incline([12, 5, null]), '5–12%');
+    expect(incline([8, 8]), '8%');
+    expect(incline([null, 0]), isNull, reason: 'flat or not logged');
+  });
+
+  testWidgets('time, distance, incline and heart rate fit side by side',
+      (tester) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(MaterialApp(
+        theme: lightTheme,
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+            body: Center(
+                child: RepaintBoundary(
+                    key: key,
+                    child: WorkoutShareCard(
+                        data: _result([
+                          _mixed.first,
+                          _cardio('walk', 'Incline Treadmill Walk',
+                              seconds: 5760, km: 10.25, bpm: 158, incline: 7.5),
+                          _cardio('walk2', 'Treadmill Walk',
+                              seconds: 60, incline: 12.5),
+                        ]),
+                        displayName: null))))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final texts = ['1h 37m', '10.25 km', '7.5–12.5%', '158'];
+    for (var i = 1; i < texts.length; i++) {
+      expect(tester.getRect(find.text(texts[i - 1])).right,
+          lessThan(tester.getRect(find.text(texts[i])).left));
+    }
+    expect(find.text('incline'), findsOneWidget);
+    await _capture(tester, key, 'incline');
   });
 
   for (final (name, exercises) in [
@@ -116,17 +173,7 @@ void main() {
           name == 'mixed' ? findsOneWidget : findsNothing);
       expect(find.text('Secondary muscles worked'),
           name == 'mixed' ? findsOneWidget : findsNothing);
-      if (const bool.fromEnvironment('CAPTURE_DESIGN')) {
-        await tester.runAsync(() async {
-          final image = await (key.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary)
-              .toImage(pixelRatio: 3);
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File('${Directory.systemTemp.path}/share-$name.png')
-              .writeAsBytes(bytes!.buffer.asUint8List());
-          image.dispose();
-        });
-      }
+      await _capture(tester, key, name);
     });
   }
 }

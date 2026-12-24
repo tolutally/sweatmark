@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sweatmark/models/exercise_model.dart';
+import 'package:sweatmark/data/exercise_catalog.dart';
 import 'package:sweatmark/models/workout_model.dart';
 import 'package:sweatmark/services/account_storage.dart';
 import 'package:sweatmark/services/pr_service.dart';
@@ -90,6 +92,71 @@ void main() {
     expect(logs, hasLength(1), reason: 'a second copy would be mixed up');
     expect(logs.single.sets.first.reps, 10, reason: 'nothing was replaced');
     expect(n.hasExercise('db-row'), isTrue);
+    n.resetWorkout();
+    n.dispose();
+  });
+
+  test('a routine starts cardio as cardio before Browse is opened', () async {
+    ExerciseCatalog.use([
+      Exercise(
+          id: 'gg:cardio/walk',
+          name: 'Incline Treadmill Walk',
+          muscleGroup: 'Cardio',
+          equipment: 'Machine',
+          gifUrl: 'https://example.com/walk.gif',
+          exerciseType: ExerciseType.cardio),
+      Exercise(
+          id: 'gg:lats/pulldown',
+          name: 'Cable Bar Lat Pulldown',
+          muscleGroup: 'Lats',
+          equipment: 'Cable'),
+    ]);
+    addTearDown(ExerciseCatalog.reset);
+    final dir = await Directory.systemTemp.createTemp('routine-cardio-');
+    final n = notifier(dir);
+    await n.ready;
+    n.startWorkout();
+    n.addExerciseFromTemplate(
+        name: 'Incline Treadmill Walk', exerciseId: 'gg:cardio/walk');
+    n.addExerciseFromTemplate(
+        name: 'Cable Bar Lat Pulldown',
+        exerciseId: 'gg:lats/pulldown',
+        targetSets: 4,
+        targetReps: 8);
+    n.addExerciseFromTemplate(
+        name: 'Incline Treadmill Walk', exerciseId: 'custom_7');
+    final [walk, pulldown, custom] = n.currentWorkout!.exercises;
+    expect(walk.exerciseType, 'cardio');
+    expect(walk.sets, hasLength(1), reason: 'cardio is one session');
+    expect(walk.gifUrl, 'https://example.com/walk.gif');
+    expect(pulldown.exerciseType, isNot('cardio'));
+    expect(pulldown.sets, hasLength(4));
+    expect(pulldown.sets.first.reps, 8);
+    expect(custom.exerciseType, isNull,
+        reason: 'the user\'s own exercise keeps its own type');
+    n.resetWorkout();
+    n.dispose();
+  });
+
+  test('a routine saves the muscle even when only the name is known', () async {
+    ExerciseCatalog.use([
+      Exercise(
+          id: 'gg:lats/pulldown',
+          name: 'Cable Bar Lat Pulldown',
+          muscleGroup: 'Lats',
+          equipment: 'Cable'),
+    ]);
+    addTearDown(ExerciseCatalog.reset);
+    final dir = await Directory.systemTemp.createTemp('routine-muscle-');
+    final n = notifier(dir);
+    await n.ready;
+    n.startWorkout();
+    n.addExerciseFromTemplate(
+        name: 'Cable Bar Lat Pulldown', exerciseId: 'gg:lats/pulldown');
+    n.addExerciseFromTemplate(name: 'My secret move', exerciseId: 'custom_1');
+    final logs = n.currentWorkout!.exercises;
+    expect(logs.first.muscleGroup, 'Lats');
+    expect(logs.last.muscleGroup, isEmpty);
     n.resetWorkout();
     n.dispose();
   });

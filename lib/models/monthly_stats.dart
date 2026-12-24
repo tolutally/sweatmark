@@ -1,3 +1,4 @@
+import '../data/exercise_catalog.dart';
 import 'exercise_model.dart';
 import 'workout_model.dart';
 
@@ -73,11 +74,8 @@ class MonthlyStats {
       var hasCardio = false;
       for (final exercise in entries) {
         final sets = exercise.sets.where((s) => s.isWorkingSet).toList();
-        final definition = catalog[exercise.exerciseId];
-        final group = (exercise.muscleGroup?.trim().isNotEmpty == true
-                ? exercise.muscleGroup
-                : definition?.muscleGroup) ??
-            '';
+        final definition = definitionOf(exercise, catalog);
+        final group = _savedMuscle(exercise) ?? definition?.muscleGroup ?? '';
         final cardio = isCardio(exercise, definition);
         if (cardio) {
           hasCardio = true;
@@ -126,9 +124,26 @@ class MonthlyStats {
     return result;
   }
 
+  /// What the app knows about a logged exercise. [catalog] is whatever the
+  /// exercise browser last listed, often nothing, so the full bundled catalog
+  /// backs it up.
+  static Exercise? definitionOf(
+          WorkoutExerciseLog exercise, Map<String, Exercise> catalog) =>
+      catalog[exercise.exerciseId] ??
+      ExerciseCatalog.find(exercise.exerciseId, name: exercise.exerciseName);
+
+  /// The muscle saved with the exercise, unless it says nothing.
+  static String? _savedMuscle(WorkoutExerciseLog exercise) {
+    final saved = exercise.muscleGroup;
+    return saved == null || normalizeMuscle(saved) == 'Unspecified'
+        ? null
+        : saved;
+  }
+
   static bool isCardio(WorkoutExerciseLog exercise, Exercise? definition) {
+    definition ??= definitionOf(exercise, const {});
     final type = exercise.exerciseType ?? definition?.exerciseType.name;
-    final group = exercise.muscleGroup ?? definition?.muscleGroup ?? '';
+    final group = _savedMuscle(exercise) ?? definition?.muscleGroup ?? '';
     return type == 'cardio' ||
         group.toLowerCase() == 'cardio' ||
         (type == null &&
