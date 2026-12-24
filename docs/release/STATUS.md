@@ -144,3 +144,14 @@ Personal testing internal group created with automatic distribution disabled; on
 - Archive: `build/ios/archive/SweatMark-20.xcarchive`. CLI export still fails ("Failed to Use Accounts"); uploaded through Xcode Organizer → Distribute App → App Store Connect. Log: "UPLOAD SUCCEEDED with no errors", Delivery UUID a73d77de-f530-4e4e-8ddf-ca331ffb11e7.
 - TestFlight: What to Test note added; Personal testing and Family & Friends groups added with tester notification on. Status: Testing, expires in 90 days.
 - Not yet checked on a device: the catch-up popup (the simulator test account had already started setup), Fill from Apple Health, setup push reminders.
+
+## December 23, 2026 — Animated Drip and share card fixes / 1.5.0 (21)
+
+- Contents: new glass-drop Drip with five animated moods (still pictures with reduced motion), full-screen celebrations for the first PR of a workout and for completing the weekly goal, lavender PR message, goal setup buttons readable in dark mode. Muscles worked always show on the share card, in Stats and on Home, including for older workouts. Routines start cardio as cardio. Incline shows on the share card.
+- 368 Flutter tests passed on the committed state (38d0abe). Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-21.xcarchive verified as 1.5.0 (21). Command-line upload was refused again ("Failed to Use Accounts"), so it was uploaded from Xcode Organizer on December 23, 2026: "Upload succeeded", only the usual missing-dSYM warnings. Delivery UUID 5c3f64ee-90d1-4df7-a89c-3c3a40002583.
+- Next: Apple processing, export compliance if asked, then Personal testing and Family & Friends. Not yet added to any group.
+- Not yet checked on a real phone: the celebrations and landing vibration, a real PR triggering one, Stats after the muscle fix.
+- Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
+
+What to Test: Meet the new Drip. Hit a new PR or finish your weekly goal to see the full-screen celebration. Check that muscles worked show on your share card and in Stats, that treadmill incline shows on the share card, and that cardio in a routine starts with time and distance instead of weight and reps.
