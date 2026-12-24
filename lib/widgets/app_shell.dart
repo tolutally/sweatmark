@@ -32,11 +32,15 @@ class AppShell extends StatelessWidget {
             child: Scaffold(
       body: IndexedStack(
         index: navigation.currentIndex.clamp(0, 3),
-        children: const [
-          HomeScreen(),
-          LibraryScreen(),
-          WorkoutHistoryScreen(),
-          StatsScreen()
+        children: [
+          for (final (i, screen) in const [
+            HomeScreen(),
+            LibraryScreen(),
+            WorkoutHistoryScreen(),
+            StatsScreen()
+          ].indexed)
+            // Hidden tabs keep their state but stop moving.
+            TickerMode(enabled: i == navigation.currentIndex, child: screen)
         ],
       ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [

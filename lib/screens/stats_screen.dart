@@ -15,6 +15,7 @@ import '../state/settings_notifier.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_health_activity.dart';
+import '../widgets/drip_empty.dart';
 import '../widgets/personal_records.dart';
 import 'exercise_progress_screen.dart';
 import 'wrap_film_screen.dart';
@@ -1162,6 +1163,15 @@ class _StatsScreenState extends State<StatsScreen> {
                             const Icon(Icons.calendar_month_outlined, size: 20))
                   ]),
                   const SizedBox(height: 20),
+                  if (history.isEmpty) ...[
+                    _surface(
+                        const DripEmpty(
+                            title: 'Your numbers start here',
+                            text:
+                                'Finish your first workout and I’ll start counting.'),
+                        color: panel),
+                    const SizedBox(height: 18),
+                  ],
                   _periodControl(current, now),
                   const SizedBox(height: 18),
                   if (wrap != null && !wrap.isEmpty) ...[

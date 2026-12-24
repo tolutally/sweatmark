@@ -23,6 +23,11 @@ enum DripMood {
   sleepy,
 }
 
+/// The sharp picture for half and full-screen moments. Every mood but
+/// thinking has one.
+String dripBigPicture(DripMood mood, {required bool still}) =>
+    'assets/drip/${mood.name}_big${still ? '_still' : ''}.webp';
+
 /// Drip, SweatMark's guide: a glass drop of lavender water with a little lime
 /// dumbbell inside. Each mood plays a short bundled loop. Shows a still picture
 /// when the system asks for reduced motion.

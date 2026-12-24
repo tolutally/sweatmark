@@ -23,6 +23,7 @@ import '../models/user_settings.dart';
 import '../screens/goal_setup_screen.dart';
 import '../services/goal_setup.dart';
 import '../widgets/drip.dart';
+import '../widgets/drip_empty.dart';
 import '../widgets/goal_setup_host.dart';
 import '../widgets/personal_records.dart';
 import 'active_workout_screen.dart';
@@ -999,14 +1000,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final setupOpen = settings.userSettingsLoaded && goals.started
         ? GoalSetup.open(goals, workouts: setupWorkoutCount(workouts), now: now)
         : const <SetupStep>[];
-    final history = workouts.workoutHistory
-        .where((w) =>
-            !w.isTestData &&
-            !w.timestamp.isAfter(now) &&
-            w.exercises.any(
-                (e) => e.sets.any((s) => s.isCompleted && !s.isSuperSetRest)))
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final history = countedWorkouts(workouts.workoutHistory, now);
     final catalog = context.watch<ExerciseDbNotifier?>()?.exercises ?? [];
     final names = <String, String>{
       for (final workout in history.reversed)
@@ -1270,24 +1264,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ]),
                 const SizedBox(height: 8),
                 if (templates.isEmpty)
-                  _card(Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _badge(Icons.playlist_add_rounded, _colors.primary,
-                                _colors.primaryContainer),
-                            const SizedBox(height: 14),
-                            const Text('Make it your routine',
-                                style: TextStyle(
-                                    fontSize: 17, fontWeight: FontWeight.w500)),
-                            const SizedBox(height: 6),
-                            Text(
-                                'Save your go-to exercises with New routine, or save a finished workout as a routine.',
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    color: _colors.onSurfaceVariant)),
-                          ])))
+                  _card(const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: DripEmpty(
+                            mood: DripMood.happy,
+                            title: 'Make it your routine',
+                            text:
+                                'Save your go-to exercises with New routine, or save a finished workout as a routine.'),
+                      )))
                 else
                   SizedBox(
                     height: MediaQuery.textScalerOf(context).scale(15) > 19

@@ -239,6 +239,10 @@ void main() {
 
   Future<void> pumpStats(
       WidgetTester tester, DateTime now, List<WorkoutLog> history) async {
+// Drip keeps moving on an empty page, so nothing would ever settle.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

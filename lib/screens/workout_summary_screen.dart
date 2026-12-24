@@ -12,7 +12,11 @@ import '../state/settings_notifier.dart';
 import '../state/template_notifier.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
+import '../models/home_greeting.dart';
+import '../state/auth_notifier.dart';
+import '../widgets/drip.dart';
 import '../widgets/drip_celebration.dart';
+import '../widgets/drip_sheet.dart';
 import 'workout_share_screen.dart';
 
 /// This screen only presents a workout that has already been committed locally.
@@ -21,6 +25,9 @@ class WorkoutSummaryScreen extends StatefulWidget {
   final int? elapsedSeconds;
   final String? workoutName;
 
+  /// Opened by finishing the workout: Drip says well done.
+  final bool justFinished;
+
   /// This workout completed the week's goal: Drip celebrates over the result.
   final bool celebrateWeeklyGoal;
   const WorkoutSummaryScreen({
@@ -28,6 +35,7 @@ class WorkoutSummaryScreen extends StatefulWidget {
     this.completedWorkout,
     this.elapsedSeconds,
     this.workoutName,
+    this.justFinished = false,
     this.celebrateWeeklyGoal = false,
   });
 
@@ -48,13 +56,47 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.celebrateWeeklyGoal) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _celebrateGoal());
+    if (widget.celebrateWeeklyGoal || widget.justFinished) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _celebrate());
     }
   }
 
-  void _celebrateGoal() {
+  /// One moment per workout, the rarest first: a milestone, then the weekly
+  /// goal, then the everyday well done.
+  void _celebrate() {
     if (!mounted) return;
+    final workouts = context.read<WorkoutNotifier>();
+    final workout = _saved(workouts);
+    // Without the whole history the count would be too low.
+    if (widget.justFinished && workout != null && workouts.historyLoaded) {
+      final number = _workoutNumber(workout, workouts.workoutHistory);
+      if (isMilestone(number)) {
+        showDripCelebration(
+            context,
+            milestoneMoment(number,
+                result: _timeAndSets(workout),
+                weeklyGoal: widget.celebrateWeeklyGoal
+                    ? 'Weekly goal done too!'
+                    : null),
+            haptics: context.read<SettingsNotifier>().hapticFeedbackEnabled);
+        return;
+      }
+    }
+    widget.celebrateWeeklyGoal ? _celebrateGoal() : _wellDone();
+  }
+
+  String _timeAndSets(WorkoutLog workout) {
+    final sets = workout.exercises
+        .expand((e) => e.sets)
+        .where((s) => s.isCompleted && !s.isSuperSetRest)
+        .length;
+    return [
+      if (workout.durationSeconds >= 60) '${workout.durationSeconds ~/ 60} min',
+      '$sets ${sets == 1 ? 'set' : 'sets'}',
+    ].join(' · ');
+  }
+
+  void _celebrateGoal() {
     final settings = context.read<SettingsNotifier>();
     final week = WeeklyProgress.calculate(
         context.read<WorkoutNotifier>().workoutHistory,
@@ -68,6 +110,30 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
             result: '${week.count} of ${week.goal} workouts',
             detail: week.streak > 1 ? '${week.streak} weeks in a row' : null),
         haptics: settings.hapticFeedbackEnabled);
+  }
+
+  /// Drip rises over the result for every other finished workout.
+  Future<void> _wellDone() async {
+    // Let the result settle first, so Drip arrives on it.
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final workouts = context.read<WorkoutNotifier>();
+    final workout = _saved(workouts);
+    if (workout == null) return;
+    final number = _workoutNumber(workout, workouts.workoutHistory);
+    await showDripSheet(
+        context,
+        CelebrationMoment(
+            mood: DripMood.happy,
+            title: wellDoneLine(
+                number,
+                HomeGreeting.firstName(
+                    context.read<AuthNotifier?>()?.user?.displayName)),
+            subject: workout.workoutName,
+            result: _timeAndSets(workout),
+            detail: 'Your ${_ordinal(number)} workout'),
+        action: 'See my workout',
+        haptics: context.read<SettingsNotifier>().hapticFeedbackEnabled);
   }
 
   @override

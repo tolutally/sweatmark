@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
+import 'drip.dart';
 
 /// What a celebration says, top to bottom.
 class CelebrationMoment {
@@ -19,11 +20,16 @@ class CelebrationMoment {
 
   /// A quiet last line: "Before: 215 lb × 5".
   final String? detail;
+
+  /// How Drip looks: cheering, unless said otherwise. Needs a big picture,
+  /// so any mood but thinking.
+  final DripMood mood;
   const CelebrationMoment(
       {required this.title,
       required this.subject,
       required this.result,
-      this.detail});
+      this.detail,
+      this.mood = DripMood.cheer});
 }
 
 /// Plays a full-screen moment: Drip falls in, lands with a splash of confetti
@@ -83,9 +89,7 @@ class _DripCelebrationState extends State<DripCelebration>
         .then((_) => _start());
   }
 
-  String get _picture => _still
-      ? 'assets/drip/cheer_big_still.webp'
-      : 'assets/drip/cheer_big.webp';
+  String get _picture => dripBigPicture(widget.moment.mood, still: _still);
 
   void _start() {
     _startAnyway?.cancel();

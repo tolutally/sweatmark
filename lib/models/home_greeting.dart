@@ -1,6 +1,18 @@
 import 'weekly_progress.dart';
 import 'workout_model.dart';
 
+/// The workouts that count for the greeting: real ones with a finished set,
+/// newest first.
+List<WorkoutLog> countedWorkouts(List<WorkoutLog> workouts, DateTime now) =>
+    workouts
+        .where((w) =>
+            !w.isTestData &&
+            !w.timestamp.isAfter(now) &&
+            w.exercises.any(
+                (e) => e.sets.any((s) => s.isCompleted && !s.isSuperSetRest)))
+        .toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
 /// The greeting at the top of Home, with the person's name woven in. It
 /// follows what they've done (trained today, a new PR, a streak, a break)
 /// and otherwise the time of day. The wording changes by day, never on
@@ -13,13 +25,19 @@ class HomeGreeting {
   /// The whole line when there is no name.
   final String noName;
 
-  const HomeGreeting(this.before, this.after, this.noName);
+  /// They are back after a break of some days.
+  final bool comeback;
+
+  const HomeGreeting(this.before, this.after, this.noName,
+      {this.comeback = false});
 
   /// [line] uses `{name}` where the name goes.
-  factory HomeGreeting._of(String line, String noName) {
+  factory HomeGreeting._of(String line, String noName,
+      {bool comeback = false}) {
     final at = line.indexOf('{name}');
     return HomeGreeting(
-        line.substring(0, at), line.substring(at + '{name}'.length), noName);
+        line.substring(0, at), line.substring(at + '{name}'.length), noName,
+        comeback: comeback);
   }
 
   String text(String? name) =>
@@ -43,9 +61,9 @@ class HomeGreeting {
   }) {
     final today = DateTime(now.year, now.month, now.day);
     final dayOfYear = today.difference(DateTime(now.year)).inDays;
-    HomeGreeting one(List<(String, String)> lines) {
+    HomeGreeting one(List<(String, String)> lines, {bool comeback = false}) {
       final (line, noName) = lines[dayOfYear % lines.length];
-      return HomeGreeting._of(line, noName);
+      return HomeGreeting._of(line, noName, comeback: comeback);
     }
 
     final last = history.isEmpty ? null : history.first.timestamp.toLocal();
@@ -97,7 +115,7 @@ class HomeGreeting {
       return one([
         ('Missed you, {name}.', 'Missed you.'),
         ('Ready for a comeback, {name}?', 'Ready for a comeback?'),
-      ]);
+      ], comeback: true);
     }
     if (now.weekday == DateTime.monday && now.hour >= 5 && now.hour < 17) {
       return one([

@@ -12,6 +12,7 @@ import '../services/notification_service.dart';
 import '../state/auth_notifier.dart';
 import '../state/settings_notifier.dart';
 import '../state/workout_notifier.dart';
+import 'welcome_back.dart';
 
 final bool _notificationsAvailable =
     !Platform.environment.containsKey('FLUTTER_TEST');
@@ -71,18 +72,23 @@ class GoalSetupHost extends StatefulWidget {
   State<GoalSetupHost> createState() => _GoalSetupHostState();
 }
 
-class _GoalSetupHostState extends State<GoalSetupHost> {
+class _GoalSetupHostState extends State<GoalSetupHost>
+    with WidgetsBindingObserver {
   StreamSubscription<String>? _taps;
   SettingsNotifier? _settings;
   WorkoutNotifier? _workouts;
   bool _ready = false;
   bool _welcomed = false;
+
+  /// The app was just opened or came back: Drip may say hello, once.
+  bool _arrived = true;
   String? _planned;
   Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final settings = _settings = context.read<SettingsNotifier>();
@@ -105,11 +111,19 @@ class _GoalSetupHostState extends State<GoalSetupHost> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _taps?.cancel();
     _settings?.removeListener(_queue);
     _workouts?.removeListener(_queue);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _arrived = true;
+    _queue();
   }
 
   void _open(String? payload) {
@@ -137,6 +151,7 @@ class _GoalSetupHostState extends State<GoalSetupHost> {
     // First sign-in: the first two steps, full screen, once.
     if (!_welcomed && GoalSetup.showWelcome(goals, workouts: count)) {
       _welcomed = true;
+      _arrived = false;
       await settings
           .setGoals(GoalSetup.stamp(goals, workouts: count, now: now));
       if (!mounted || workouts.isWorkoutActive) return;
@@ -150,6 +165,7 @@ class _GoalSetupHostState extends State<GoalSetupHost> {
     // setup as started, so this never comes back.
     if (!_welcomed && GoalSetup.showCatchUp(goals, workouts: count)) {
       _welcomed = true;
+      _arrived = false;
       await settings
           .setGoals(GoalSetup.stamp(goals, workouts: count, now: now));
       // Let Home settle first.
@@ -161,6 +177,12 @@ class _GoalSetupHostState extends State<GoalSetupHost> {
         if (open.isNotEmpty) await openSetupStep(context, open.first);
       }
       return;
+    }
+
+    // Not on top of the first setup, which is a welcome of its own.
+    if (_arrived) {
+      _arrived = false;
+      unawaited(welcomeBack(context));
     }
 
     final stamped = GoalSetup.stamp(goals, workouts: count, now: now);

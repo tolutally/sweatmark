@@ -26,7 +26,9 @@ import '../widgets/micro_tip.dart';
 import 'library_screen.dart';
 import '../widgets/superset_start_sheet.dart';
 import 'exercise_progress_screen.dart';
+import '../models/home_greeting.dart';
 import '../models/weekly_progress.dart';
+import '../widgets/drip_sheet.dart';
 import 'workout_summary_screen.dart';
 
 class ActiveWorkoutScreen extends StatefulWidget {
@@ -46,6 +48,41 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   // exercises aren't edited by mistake.
   String? _revealId;
   final _revealKey = GlobalKey();
+
+  /// The pause Drip already asked about, so each one is asked about once.
+  static DateTime? _askedAbout;
+
+  /// The clock stopped by itself: Drip asks whether to go on or finish.
+  Future<void> _askIfTraining() async {
+    // Let the page arrive first.
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted || _saving) return;
+    final notifier = context.read<WorkoutNotifier>();
+    final pause = notifier.pausedAt;
+    if (pause == null ||
+        pause == _askedAbout ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    _askedAbout = pause;
+    final goOn = await showDripSheet(
+        context,
+        stillTrainingMoment(
+            notifier.elapsedSeconds,
+            HomeGreeting.firstName(
+                context.read<AuthNotifier?>()?.user?.displayName)),
+        action: 'Keep going',
+        otherAction: 'Finish workout',
+        stays: true,
+        haptics: context.read<SettingsNotifier>().hapticFeedbackEnabled);
+    if (goOn == null || !mounted) return;
+    if (goOn) {
+      notifier.resumeTimer();
+    } else {
+      await _showFinishWorkoutConfirmation(
+          context, notifier, notifier.currentWorkout);
+    }
+  }
 
   /// Scrolls to an exercise: a new one ([isNew]) is last in the list; one
   /// already in the workout is found where it is.
@@ -124,6 +161,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
 
     if (workout == null) {
       return const Scaffold(body: Center(child: Text('No active workout')));
+    }
+    if (notifier.isTimerPaused && notifier.pausedAt != _askedAbout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askIfTraining());
     }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -734,6 +774,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
           MaterialPageRoute(
               builder: (_) => WorkoutSummaryScreen(
                   completedWorkout: finished,
+                  justFinished: true,
                   celebrateWeeklyGoal: goalReached)));
     } catch (_) {
       if (context.mounted)

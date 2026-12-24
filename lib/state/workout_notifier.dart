@@ -123,6 +123,10 @@ class WorkoutNotifier extends SessionNotifier {
   /// Whether the clock stopped after [idleLimit] without activity.
   bool get isTimerPaused => _pausedAt != null;
 
+  /// When the clock stopped, or null while it runs. Tells one pause from
+  /// the next.
+  DateTime? get pausedAt => _pausedAt;
+
   void _clearPause() {
     _lastActivity = null;
     _pausedAt = null;
