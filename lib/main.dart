@@ -1,4 +1,5 @@
 import 'widgets/personal_records.dart';
+import 'widgets/drip_celebration.dart';
 import 'package:flutter/material.dart';
 import 'services/tip_service.dart';
 import 'package:flutter/foundation.dart';
@@ -186,6 +187,8 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     });
   }
 
+  String? _celebratedWorkout;
+
   void _setupListeners() {
     final auth = context.read<AuthNotifier>();
     if (!auth.isAuthenticated) return;
@@ -197,6 +200,15 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     _workoutNotifier!.onPersonalRecords = (newPRs) {
       if (!mounted) return;
       final settings = context.read<SettingsNotifier>();
+      // The first PR of a workout gets the full-screen moment; later ones get
+      // the small message, so training isn't stopped again and again.
+      if (_celebratedWorkout != newPRs.first.workoutId) {
+        _celebratedWorkout = newPRs.first.workoutId;
+        showDripCelebration(
+            context, recordMoment(newPRs, settings.weightSuffix),
+            haptics: settings.hapticFeedbackEnabled);
+        return;
+      }
       final message = newPRs
           .map((r) =>
               'New PR! ${r.exerciseName} · ${r.label(settings.weightSuffix)}')
@@ -204,7 +216,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       if (settings.hapticFeedbackEnabled) HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: RecordCelebration(message),
-        backgroundColor: AppColors.coral,
+        backgroundColor: RecordCelebration.background(context),
         duration: const Duration(seconds: 4),
         behavior: SnackBarBehavior.floating,
       ));

@@ -56,14 +56,14 @@ Future<void> _fonts(WidgetTester tester) => tester.runAsync(() async {
 final _shot = GlobalKey();
 
 Future<void> _pump(WidgetTester tester, _Settings settings, GoalSetupFlow flow,
-    {Size size = const Size(390, 844)}) async {
+    {Size size = const Size(390, 844), ThemeData? theme}) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ChangeNotifierProvider<SettingsNotifier>.value(
     value: settings,
     child: MaterialApp(
-      theme: lightTheme,
+      theme: theme ?? lightTheme,
       builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!),
@@ -87,6 +87,12 @@ Future<void> _pump(WidgetTester tester, _Settings settings, GoalSetupFlow flow,
 Future<void> _save(WidgetTester tester, String name) async {
   if (!_capture) return;
   await tester.runAsync(() async {
+    for (final element in find.byType(Image).evaluate()) {
+      await precacheImage((element.widget as Image).image, element);
+    }
+  });
+  await tester.pump();
+  await tester.runAsync(() async {
     final boundary =
         _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await boundary.toImage(pixelRatio: 2);
@@ -97,6 +103,35 @@ Future<void> _save(WidgetTester tester, String name) async {
 }
 
 void main() {
+  for (final (name, theme, fill, label) in [
+    ('light', lightTheme, AppColors.ink, Colors.white),
+    ('dark', darkTheme, AppColors.lavender, AppColors.ink),
+  ]) {
+    testWidgets('the Next button stands out in $name mode', (tester) async {
+      if (_capture) await _fonts(tester);
+      await _pump(
+          tester,
+          _Settings(),
+          const GoalSetupFlow(
+              steps: [SetupStep.mainGoal, SetupStep.weeklyWorkouts],
+              welcome: true),
+          theme: theme);
+      await tester.tap(find.byKey(const ValueKey('goal-buildMuscle')));
+      await tester.pumpAndSettle();
+      final save = find.byKey(const ValueKey('setup-save'));
+      final material = tester.widget<Material>(
+          find.descendant(of: save, matching: find.byType(Material)).first);
+      expect(material.color, fill);
+      expect(
+          DefaultTextStyle.of(tester.element(
+                  find.descendant(of: save, matching: find.byType(Text))))
+              .style
+              .color,
+          label);
+      await _save(tester, 'goal_setup_button_$name');
+    });
+  }
+
   testWidgets('welcome: pick a goal, then workouts a week, all with taps',
       (tester) async {
     if (_capture) await _fonts(tester);

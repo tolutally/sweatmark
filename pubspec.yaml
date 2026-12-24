@@ -64,6 +64,7 @@ flutter:
     - assets/exercises/media/
     - assets/onboarding/
     - assets/brand/
+    - assets/drip/
     - assets/icons/muscles/
     - assets/fonts/general_sans/LICENSE.txt
   fonts:

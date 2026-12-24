@@ -21,6 +21,15 @@ class WeeklyProgress {
   final int goal;
   const WeeklyProgress(this.streak, this.count, this.goal);
 
+  /// True for the one workout that completes the week's goal. False without a
+  /// goal the user chose.
+  static bool justReached(
+      List<WorkoutLog> workouts, Map<String, int> goals, DateTime now) {
+    if (goals.isEmpty) return false;
+    final progress = WeeklyProgress.calculate(workouts, goals, now);
+    return progress.count == progress.goal;
+  }
+
   factory WeeklyProgress.calculate(
       List<WorkoutLog> workouts, Map<String, int> goals, DateTime now) {
     final counts = <String, int>{};

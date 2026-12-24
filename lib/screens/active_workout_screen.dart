@@ -26,6 +26,7 @@ import '../widgets/micro_tip.dart';
 import 'library_screen.dart';
 import '../widgets/superset_start_sheet.dart';
 import 'exercise_progress_screen.dart';
+import '../models/weekly_progress.dart';
 import 'workout_summary_screen.dart';
 
 class ActiveWorkoutScreen extends StatefulWidget {
@@ -725,11 +726,15 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       await notifier.finishWorkoutWithData(finished, finished.durationSeconds,
           finished.notes ?? '', context.read<AuthNotifier>().user?.uid);
       if (!context.mounted) return;
+      final goals = context.read<SettingsNotifier>().userSettings.weeklyGoals;
+      final goalReached = WeeklyProgress.justReached(
+          notifier.workoutHistory, goals, DateTime.now());
       await Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-              builder: (_) =>
-                  WorkoutSummaryScreen(completedWorkout: finished)));
+              builder: (_) => WorkoutSummaryScreen(
+                  completedWorkout: finished,
+                  celebrateWeeklyGoal: goalReached)));
     } catch (_) {
       if (context.mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

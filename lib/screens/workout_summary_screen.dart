@@ -6,11 +6,13 @@ import '../models/template_model.dart';
 import '../models/workout_model.dart';
 import '../models/exercise_model.dart';
 import '../models/workout_result.dart';
+import '../models/weekly_progress.dart';
 import '../state/exercise_db_notifier.dart';
 import '../state/settings_notifier.dart';
 import '../state/template_notifier.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
+import '../widgets/drip_celebration.dart';
 import 'workout_share_screen.dart';
 
 /// This screen only presents a workout that has already been committed locally.
@@ -18,11 +20,15 @@ class WorkoutSummaryScreen extends StatefulWidget {
   final WorkoutLog? completedWorkout;
   final int? elapsedSeconds;
   final String? workoutName;
+
+  /// This workout completed the week's goal: Drip celebrates over the result.
+  final bool celebrateWeeklyGoal;
   const WorkoutSummaryScreen({
     super.key,
     this.completedWorkout,
     this.elapsedSeconds,
     this.workoutName,
+    this.celebrateWeeklyGoal = false,
   });
 
   @override
@@ -38,6 +44,31 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   ColorScheme get colors => Theme.of(context).colorScheme;
   bool get dark => Theme.of(context).brightness == Brightness.dark;
   Color get panel => dark ? colors.surfaceContainer : AppColors.referencePanel;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.celebrateWeeklyGoal) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _celebrateGoal());
+    }
+  }
+
+  void _celebrateGoal() {
+    if (!mounted) return;
+    final settings = context.read<SettingsNotifier>();
+    final week = WeeklyProgress.calculate(
+        context.read<WorkoutNotifier>().workoutHistory,
+        settings.userSettings.weeklyGoals,
+        DateTime.now());
+    showDripCelebration(
+        context,
+        CelebrationMoment(
+            title: 'Weekly goal done!',
+            subject: 'You did what you said you would.',
+            result: '${week.count} of ${week.goal} workouts',
+            detail: week.streak > 1 ? '${week.streak} weeks in a row' : null),
+        haptics: settings.hapticFeedbackEnabled);
+  }
 
   @override
   void dispose() {

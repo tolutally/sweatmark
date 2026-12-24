@@ -60,8 +60,6 @@ Future<bool> showSetupCatchUp(BuildContext context) async {
               key: const ValueKey('setup-catch-up-yes'),
               onPressed: () => Navigator.of(dialog).pop(true),
               style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.ink,
-                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: const StadiumBorder()),
               child: const Text('Let’s do it',
@@ -124,8 +122,6 @@ Future<void> showSetupDismissedNote(BuildContext context) {
               key: const ValueKey('setup-dismissed-ok'),
               onPressed: () => Navigator.of(dialog).pop(),
               style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.ink,
-                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: const StadiumBorder()),
               child: const Text('Got it',
@@ -942,8 +938,6 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
             key: const ValueKey('setup-save'),
             onPressed: _hasAnswer && !_done && !_thinking ? _save : null,
             style: FilledButton.styleFrom(
-                backgroundColor: AppColors.ink,
-                foregroundColor: Colors.white,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
                 shape: const StadiumBorder()),
