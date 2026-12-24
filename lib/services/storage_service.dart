@@ -36,9 +36,12 @@ class StorageService {
 
   Future<T> _withWorkouts<T>(
       Future<T> Function(Map<String, dynamic>, String) action) async {
-    final path = await _account.filePath('workout_state.json');
-    final previous = _locks[path] ?? Future<void>.value();
+    // Join the queue before any await so actions run in call order. The user ID
+    // identifies the account file without waiting for its path to resolve.
+    final key = 'workout_state.json:$userId';
+    final previous = _locks[key] ?? Future<void>.value();
     final next = previous.then((_) async {
+      final path = await _account.filePath('workout_state.json');
       final file = File(path);
       Map<String, dynamic> state;
       if (await file.exists()) {
@@ -72,11 +75,11 @@ class StorageService {
       return action(state, path);
     });
     final tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    _locks[path] = tail;
+    _locks[key] = tail;
     try {
       return await next;
     } finally {
-      if (identical(_locks[path], tail)) _locks.remove(path);
+      if (identical(_locks[key], tail)) _locks.remove(key);
     }
   }
 
