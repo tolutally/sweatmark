@@ -160,7 +160,8 @@ What to Test: Meet the new Drip. Hit a new PR or finish your weekly goal to see 
 
 - Contents: Drip says hello once a day (half screen) and after 5 or more days away (full screen), says well done after each workout, celebrates the 1st, 10th, 50th and every 100th workout (full screen), asks "Still training?" when a workout pauses after 30 idle minutes, and fills empty History, Stats and My routines. Main buttons are lavender instead of black in light mode.
 - 387 Flutter tests passed on the committed state (8c23942). Analyzer: no errors or warnings.
-- Signed archive build/ios/archive/SweatMark-22.xcarchive verified as 1.5.0 (22). Not yet uploaded.
+- Signed archive build/ios/archive/SweatMark-22.xcarchive verified as 1.5.0 (22). Uploaded from Xcode Organizer on December 25, 2026: "Uploaded to Apple", only the usual missing-dSYM warnings. The first try could not sign in to App Store Connect; the second worked.
+- Next: Apple processing, export compliance if asked, then Personal testing and Family & Friends. Not yet added to any group.
 - Seen live in the simulator: the paused question and the lavender button. Not yet checked on a real phone: every Drip moment.
 - Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
 
