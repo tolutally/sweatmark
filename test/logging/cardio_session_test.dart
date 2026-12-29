@@ -39,8 +39,10 @@ void main() {
       {Directory? dir}) async {
     final directory = dir ?? await Directory.systemTemp.createTemp('cardio-');
     final storage = StorageService(
-        account:
-            AccountStorage('test', documentsDirectory: () async => directory));
+        // Its own name: saves queue per account, and a widget test can end
+        // with one still waiting.
+        account: AccountStorage(directory.path,
+            documentsDirectory: () async => directory));
     final notifier = WorkoutNotifier(SyncService(OfflineCloud(), storage),
         storageService: storage);
     notifier.remind = (_) async {};
