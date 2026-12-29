@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -71,6 +72,33 @@ Widget filmPop(double s, double at, Widget child,
           scale: .88 + .12 * p, alignment: alignment, child: child));
 }
 
+/// The colours every page of the wraps shares.
+abstract final class FilmColors {
+  static const deep = Color(0xFF5B45B5);
+
+  /// Soft cards, each with a deep shade of itself to write in.
+  static const lavender = (Color(0xFFE4DAFD), Color(0xFF5B3FC0));
+  static const coral = (Color(0xFFFFDDD9), Color(0xFFD23A44));
+  static const lime = (Color(0xFFEDF9AE), Color(0xFF4A5600));
+  static const pink = (Color(0xFFF7DAF0), Color(0xFF9C3A93));
+
+  /// Lavender, violet, then warming to coral.
+  static const flow = [
+    AppColors.lavender,
+    Color(0xFF7A5BE6),
+    Color(0xFFB45FCB),
+    Color(0xFFF2668A),
+    AppColors.coral,
+  ];
+
+  /// The colour [at] a share, 0 to 1, of the way along [flow].
+  static Color along(double at) {
+    final x = at.clamp(0.0, 1.0) * (flow.length - 1);
+    final i = math.min(x.floor(), flow.length - 2);
+    return Color.lerp(flow[i], flow[i + 1], x - i)!;
+  }
+}
+
 Widget filmLabel(String text) => Text(text.toUpperCase(),
     style: const TextStyle(
         fontSize: 12.5,
@@ -78,11 +106,12 @@ Widget filmLabel(String text) => Text(text.toUpperCase(),
         fontWeight: FontWeight.w600,
         color: AppColors.referenceMuted));
 
+/// The lettering of big words and numbers: light on its feet.
 TextStyle filmBigStyle(double size, Color color) => TextStyle(
     fontSize: size,
     height: 1.0,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -size * .035,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -size * .03,
     color: color);
 
 Widget filmBig(String text,
@@ -224,48 +253,26 @@ class FilmGlow extends CustomPainter {
       old.strength != strength || old.center != center;
 }
 
-/// Soft drifting circles and a thin rotating orbit behind each scene.
-class FilmAmbient extends CustomPainter {
+/// Soft glows that drift a few pixels.
+class FilmGlows extends CustomPainter {
+  final List<(Offset, double, Color)> circles;
   final double t;
-  final Color accent;
-  final int seed;
-  const FilmAmbient(this.t, this.accent, this.seed);
+  const FilmGlows(this.circles, this.t);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = math.Random(seed * 7 + 3);
-    for (var i = 0; i < 3; i++) {
-      final base =
-          Offset(r.nextDouble() * size.width, r.nextDouble() * size.height);
-      final radius = 60 + r.nextDouble() * 110;
-      final drift = Offset(
-          18 * math.sin(t * .5 + i * 2.1), 22 * math.cos(t * .4 + i * 1.3));
+    for (final (i, (center, radius, color)) in circles.indexed) {
+      final at = center +
+          Offset(6 * math.sin(t * .5 + i * 2), 7 * math.cos(t * .4 + i));
       canvas.drawCircle(
-          base + drift,
+          at,
           radius,
           Paint()
-            ..color = (i == 0 ? accent : AppColors.lavender)
-                .withValues(alpha: i == 0 ? .16 : .1));
+            ..shader = ui.Gradient.radial(
+                at, radius, [color, color.withValues(alpha: 0)]));
     }
-    // A faint orbit with travelling dots.
-    final center = Offset(size.width * (seed.isEven ? .15 : .88),
-        size.height * (seed.isEven ? .88 : .12));
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = AppColors.ink.withValues(alpha: .07);
-    canvas.drawCircle(center, 120, ring);
-    canvas.drawCircle(center, 170, ring);
-    final a = t * .9 + seed;
-    canvas.drawCircle(center + Offset(math.cos(a), math.sin(a)) * 120, 6,
-        Paint()..color = accent.withValues(alpha: .8));
-    canvas.drawCircle(
-        center + Offset(math.cos(-a * .7), math.sin(-a * .7)) * 170,
-        4,
-        Paint()..color = AppColors.ink.withValues(alpha: .25));
   }
 
   @override
-  bool shouldRepaint(FilmAmbient old) =>
-      old.t != t || old.accent != accent || old.seed != seed;
+  bool shouldRepaint(FilmGlows old) => old.t != t || old.circles != circles;
 }

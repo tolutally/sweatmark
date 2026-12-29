@@ -142,13 +142,56 @@ class WrapFilm extends StatelessWidget {
   /// Average car weight used for the volume comparison.
   static const carKg = 1500.0;
 
-  static Color background(WrapSceneKind kind) => switch (kind) {
-        WrapSceneKind.days || WrapSceneKind.record => const Color(0xFFFBFAFE),
-        WrapSceneKind.time => const Color(0xFFF0EBFE),
-        WrapSceneKind.volume || WrapSceneKind.cardio => const Color(0xFFFFF1F0),
-        WrapSceneKind.topExercise => const Color(0xFFF8FBE3),
-        _ => const Color(0xFFF6F4FC),
+  /// Each page's own soft blend, top to bottom.
+  static (Color, Color) background(WrapSceneKind kind) => switch (kind) {
+        WrapSceneKind.days => (
+            const Color(0xFFF6F1FE),
+            const Color(0xFFFFF5F2)
+          ),
+        WrapSceneKind.time => (
+            const Color(0xFFF0EBFE),
+            const Color(0xFFFDF5FA)
+          ),
+        WrapSceneKind.volume => (
+            const Color(0xFFFFF0F0),
+            const Color(0xFFF3EDFE)
+          ),
+        WrapSceneKind.topExercise => (
+            const Color(0xFFF9FBE4),
+            const Color(0xFFF3EDFE)
+          ),
+        WrapSceneKind.record => (
+            const Color(0xFFF6F1FE),
+            const Color(0xFFFAFCE8)
+          ),
+        WrapSceneKind.cardio => (
+            const Color(0xFFFFF1F0),
+            const Color(0xFFFCF1F8)
+          ),
+        _ => (const Color(0xFFF0EBFE), const Color(0xFFFDFCFF)),
       };
+
+  // Soft glows that melt into each page: centre, radius, colour.
+  static List<(Offset, double, Color)> _glows(WrapSceneKind kind) {
+    final pink = const Color(0xFFF9CFE6).withValues(alpha: .55);
+    final blush = const Color(0xFFFFCFC9).withValues(alpha: .6);
+    final lavender = const Color(0xFFCFC0FB).withValues(alpha: .55);
+    final lime = const Color(0xFFE6F788).withValues(alpha: .5);
+    final (a, b) = switch (kind) {
+      WrapSceneKind.intro => (pink, lavender),
+      WrapSceneKind.days => (lavender, blush),
+      WrapSceneKind.time => (pink, lavender),
+      WrapSceneKind.volume => (blush, lavender),
+      WrapSceneKind.topExercise => (lime, lavender),
+      WrapSceneKind.record => (lavender, lime),
+      WrapSceneKind.cardio => (blush, pink),
+      WrapSceneKind.muscles => (lavender, pink),
+      WrapSceneKind.card => (pink, lavender),
+    };
+    return kind.index.isEven
+        ? [(const Offset(330, 110), 210, a), (const Offset(30, 560), 220, b)]
+        : [(const Offset(40, 190), 210, a), (const Offset(330, 570), 220, b)];
+  }
 
   static Color accent(WrapSceneKind kind) => switch (kind) {
         WrapSceneKind.days || WrapSceneKind.topExercise => AppColors.lime,
@@ -168,7 +211,7 @@ class WrapFilm extends StatelessWidget {
     final isCard = scene.kind == WrapSceneKind.card;
 
     Widget ambient(WrapSceneKind kind) =>
-        CustomPaint(painter: FilmAmbient(t, accent(kind), kind.index));
+        CustomPaint(painter: FilmGlows(_glows(kind), t));
     Widget content(WrapSceneKind kind, double local) => Padding(
           // Drip stands under the numbers, so they keep to the space above
           // and shrink a little when a scene is tall.
@@ -191,12 +234,18 @@ class WrapFilm extends StatelessWidget {
     final p =
         fading ? filmSpan(s, 0, WrapFilmScript.fade, Curves.easeInOut) : 1.0;
     final clear = fading ? 1 - filmSpan(s, 0, .55, Curves.easeInOut) : 0.0;
+    final own = background(scene.kind);
+    final before = background((previous ?? scene).kind);
     final frame = Stack(fit: StackFit.expand, children: [
-      ColoredBox(
-          color: previous == null
-              ? background(scene.kind)
-              : Color.lerp(
-                  background(previous.kind), background(scene.kind), p)!),
+      DecoratedBox(
+          decoration: BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+            Color.lerp(before.$1, own.$1, p)!,
+            Color.lerp(before.$2, own.$2, p)!,
+          ]))),
       if (fading) Opacity(opacity: 1 - p, child: ambient(previous!.kind)),
       if (clear > 0)
         Opacity(
@@ -543,7 +592,29 @@ class WrapFilm extends StatelessWidget {
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
       child: Text(text,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)));
+          style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: FilmColors.deep)));
+
+  /// A circle that runs softly from one colour to another.
+  static Widget _blend(double size, Color from, Color to, {Widget? child}) =>
+      Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [from, to])),
+          child: child);
+
+  static const _paleLime = Color(0xFFEAFA8C);
+
+  // Gentler, for the really big circles.
+  static const _softLime = (Color(0xFFF1FBB8), Color(0xFFDDF25C));
 
   /// Complete from the very first frame, which is the video's thumbnail;
   /// only Drip and the moons move.
@@ -562,8 +633,8 @@ class WrapFilm extends StatelessWidget {
               width: 340,
               height: 340,
               child: Stack(alignment: Alignment.center, children: [
-                filmCircle(250, AppColors.paleLavender),
-                filmCircle(170, AppColors.lavender.withValues(alpha: .55)),
+                _blend(250, AppColors.paleLavender, FilmColors.pink.$1),
+                _blend(170, const Color(0xFFCBBDF8), const Color(0xFFEBC6EE)),
                 CustomPaint(
                     size: const Size(340, 340), painter: _Orbit(t * .22, 1)),
               ]),
@@ -606,17 +677,18 @@ class WrapFilm extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                      color: purple, borderRadius: BorderRadius.circular(99)),
+                      color: FilmColors.lavender.$1,
+                      borderRadius: BorderRadius.circular(99)),
                   child: Text('${wrap.month.year}',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.ink)),
+                          color: FilmColors.lavender.$2)),
                 ),
                 const SizedBox(width: 10),
-                filmCircle(34, AppColors.lime),
+                filmCircle(34, FilmColors.lime.$1),
                 const SizedBox(width: 6),
-                filmCircle(34, AppColors.coral),
+                filmCircle(34, FilmColors.coral.$1),
               ])),
         ]),
       ),
@@ -663,8 +735,13 @@ class WrapFilm extends StatelessWidget {
               Transform.scale(
                   scale: pop.clamp(0.0, 1.2),
                   child: Container(
-                      decoration: const BoxDecoration(
-                          color: purple, shape: BoxShape.circle))),
+                      decoration: BoxDecoration(
+                          // The month runs from lavender to coral.
+                          color: Color.lerp(
+                              FilmColors.along(day / math.max(1, length - 1)),
+                              Colors.white,
+                              .4),
+                          shape: BoxShape.circle))),
             Text('${day + 1}',
                 style: TextStyle(
                     fontSize: 10.5,
@@ -684,7 +761,7 @@ class WrapFilm extends StatelessWidget {
             filmPop(
                 s,
                 .05,
-                filmCircle(118, AppColors.lime,
+                _blend(118, _paleLime, AppColors.lime,
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Padding(
@@ -740,7 +817,7 @@ class WrapFilm extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.fromLTRB(8, 7, 16, 7),
                   decoration: BoxDecoration(
-                      color: AppColors.coral,
+                      color: FilmColors.coral.$1,
                       borderRadius: BorderRadius.circular(99)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     filmCircle(26, Colors.white,
@@ -748,10 +825,10 @@ class WrapFilm extends StatelessWidget {
                             size: 17, color: AppColors.coral)),
                     const SizedBox(width: 8),
                     Text('${wrap.longestStreak}-day streak',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white)),
+                            color: FilmColors.coral.$2)),
                   ]),
                 ),
                 alignment: Alignment.centerLeft),
@@ -810,10 +887,10 @@ class WrapFilm extends StatelessWidget {
     final cars = (kg / carKg).floor();
     // Plates load onto the bar one by one, biggest first.
     const plates = [
-      (220.0, AppColors.coral),
-      (176.0, AppColors.ink),
-      (132.0, AppColors.lavender),
-      (88.0, AppColors.lime),
+      (220.0, Color(0xFF9379EC)),
+      (176.0, Color(0xFFBE7FD6)),
+      (132.0, Color(0xFFF28CAB)),
+      (88.0, Color(0xFFFFC0B8)),
     ];
     return Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -878,7 +955,7 @@ class WrapFilm extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600)),
+                              fontSize: 15, fontWeight: FontWeight.w500)),
                     ),
                   ]),
                 ),
@@ -926,7 +1003,8 @@ class WrapFilm extends StatelessWidget {
                                   width: 2)),
                         ),
                       ),
-                    filmPop(s, .05, filmCircle(260, AppColors.lime), over: .6),
+                    filmPop(s, .05, _blend(260, _softLime.$1, _softLime.$2),
+                        over: .6),
                     filmPop(
                         s,
                         .25,
@@ -957,12 +1035,12 @@ class WrapFilm extends StatelessWidget {
                       child: filmPop(
                           s,
                           .7,
-                          filmCircle(64, AppColors.ink,
+                          filmCircle(64, FilmColors.lavender.$1,
                               child: Text('×${reps + 1}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.lime))),
+                                      color: FilmColors.lavender.$2))),
                           over: .4),
                     ),
                   ]),
@@ -977,13 +1055,14 @@ class WrapFilm extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                   decoration: BoxDecoration(
-                      color: purple, borderRadius: BorderRadius.circular(99)),
+                      color: FilmColors.pink.$1,
+                      borderRadius: BorderRadius.circular(99)),
                   child: Text(
                       '${top.sets} ${top.sets == 1 ? 'set' : 'sets'} this month',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.ink)),
+                          color: FilmColors.pink.$2)),
                 )),
           ),
         ]);
@@ -991,6 +1070,7 @@ class WrapFilm extends StatelessWidget {
 
   Widget _record(double s) {
     final records = wrap.records;
+    const tints = [FilmColors.lavender, FilmColors.pink];
     const lands = WrapFilmScript.dumbbellFrom +
         WrapFilmScript.dumbbellFall -
         WrapFilmScript.settle;
@@ -1063,12 +1143,13 @@ class WrapFilm extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
                   decoration: BoxDecoration(
-                      color: i == 0 ? AppColors.ink : AppColors.paleLavender,
+                      color: tints[i].$1,
                       borderRadius: BorderRadius.circular(99)),
                   child: Row(children: [
                     filmCircle(34, i == 0 ? AppColors.lime : Colors.white,
-                        child: const Icon(Icons.arrow_upward_rounded,
-                            size: 18, color: AppColors.ink)),
+                        child: Icon(Icons.arrow_upward_rounded,
+                            size: 18,
+                            color: i == 0 ? AppColors.ink : tints[i].$2)),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(record.exerciseName,
@@ -1076,8 +1157,8 @@ class WrapFilm extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: i == 0 ? Colors.white : AppColors.ink)),
+                              fontWeight: FontWeight.w500,
+                              color: tints[i].$2)),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
@@ -1087,8 +1168,7 @@ class WrapFilm extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color:
-                                  i == 0 ? AppColors.lime : AppColors.coral)),
+                              color: tints[i].$2)),
                     ),
                   ]),
                 )),
@@ -1126,16 +1206,16 @@ class WrapFilm extends StatelessWidget {
           (distance * up).toStringAsFixed(distance >= 100 ? 0 : 1),
           miles ? 'miles' : 'km',
           Icons.route_rounded,
-          AppColors.lime,
+          FilmColors.lavender,
         ),
       if (clock != null)
-        (clock.$1, clock.$2, Icons.timer_outlined, AppColors.paleLavender),
+        (clock.$1, clock.$2, Icons.timer_outlined, FilmColors.lime),
       if (steps > 0)
         (
           _number.format((steps * up).round()),
           'steps',
           Icons.directions_walk_rounded,
-          Colors.white,
+          FilmColors.pink,
         ),
     ];
     final runner = SizedBox(
@@ -1145,7 +1225,9 @@ class WrapFilm extends StatelessWidget {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            filmPop(s, .05, filmCircle(206, AppColors.coral), over: .6),
+            filmPop(s, .05,
+                _blend(206, const Color(0xFFFF9C96), const Color(0xFFDB79B8)),
+                over: .6),
             if (cardioClip case final clip?)
               filmPop(
                   s,
@@ -1187,13 +1269,15 @@ class WrapFilm extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(
-                          color: purple,
+                          color: FilmColors.lavender.$1,
                           borderRadius: BorderRadius.circular(99)),
                       child: Text(top.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 13.5, fontWeight: FontWeight.w600)),
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: FilmColors.lavender.$2)),
                     )),
               ),
           ]),
@@ -1222,13 +1306,13 @@ class WrapFilm extends StatelessWidget {
                 .3,
                 const Text('steps a day on average',
                     style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w500))),
           ],
           const SizedBox(height: 16),
           Center(child: runner),
           const SizedBox(height: 18),
           Row(children: [
-            for (final (i, (value, unit, icon, color)) in stats.indexed) ...[
+            for (final (i, (value, unit, icon, tint)) in stats.indexed) ...[
               if (i > 0) const SizedBox(width: 8),
               Expanded(
                 child: filmPop(
@@ -1238,21 +1322,22 @@ class WrapFilm extends StatelessWidget {
                       height: 92,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                          color: color,
+                          color: tint.$1,
                           borderRadius: BorderRadius.circular(24)),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(icon, size: 19, color: AppColors.ink),
+                            Icon(icon, size: 19, color: tint.$2),
                             const Spacer(),
                             FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
-                                child: filmBig(value, size: 23)),
+                                child:
+                                    filmBig(value, size: 23, color: tint.$2)),
                             const SizedBox(height: 3),
                             Text(unit,
-                                style: const TextStyle(
-                                    fontSize: 12.5, color: AppColors.ink)),
+                                style:
+                                    TextStyle(fontSize: 12.5, color: tint.$2)),
                           ]),
                     ),
                     over: .45),
@@ -1265,10 +1350,10 @@ class WrapFilm extends StatelessWidget {
   Widget _muscles(double s) {
     final muscles = wrap.topMuscles;
     // A bubble chart: the most-trained muscle is the biggest bubble.
-    const layout = [
-      (Offset(0, 0), 190.0, AppColors.lime, AppColors.ink),
-      (Offset(160, 150), 140.0, AppColors.lavender, AppColors.ink),
-      (Offset(24, 200), 108.0, AppColors.coral, Colors.white),
+    final layout = [
+      (const Offset(0, 0), 190.0, _softLime.$1, _softLime.$2),
+      const (Offset(160, 150), 140.0, Color(0xFFDDD2FC), AppColors.lavender),
+      const (Offset(24, 200), 108.0, Color(0xFFFFD6D1), Color(0xFFFF9C98)),
     ];
     return Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1284,7 +1369,7 @@ class WrapFilm extends StatelessWidget {
             child: Stack(clipBehavior: Clip.none, children: [
               for (final (i, muscle) in muscles.take(3).indexed)
                 Builder(builder: (_) {
-                  final (offset, d, color, ink) = layout[i];
+                  final (offset, d, from, to) = layout[i];
                   final float = Offset(
                       3 * math.sin(t * 1.3 + i * 2), 6 * math.cos(t + i * 1.7));
                   return Positioned(
@@ -1293,22 +1378,22 @@ class WrapFilm extends StatelessWidget {
                     child: filmPop(
                         s,
                         .45 + i * .25,
-                        filmCircle(d, color,
+                        _blend(d, from, to,
                             child: Padding(
                               padding: EdgeInsets.all(d * .14),
                               child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     MuscleIcon(muscle,
-                                        size: d * .24, color: ink),
+                                        size: d * .24, color: AppColors.ink),
                                     SizedBox(height: d * .04),
                                     Text(muscle,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                             fontSize: d * .1,
-                                            fontWeight: FontWeight.w600,
-                                            color: ink)),
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.ink)),
                                   ]),
                             )),
                         over: .55),
@@ -1381,7 +1466,11 @@ class _Clock extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 14
           ..strokeCap = StrokeCap.round
-          ..color = WrapFilm.purple);
+          ..shader = const SweepGradient(
+                  colors: FilmColors.flow,
+                  // The round start pokes out behind twelve o'clock.
+                  transform: GradientRotation(-math.pi / 2 - .09))
+              .createShader(Rect.fromCircle(center: c, radius: r - 40)));
     // A lime bead rides the end of the arc, then keeps ticking round.
     final a = sweep * 2 * math.pi + t * .6;
     canvas.drawCircle(c + Offset(math.sin(a), -math.cos(a)) * (r - 40), 10,

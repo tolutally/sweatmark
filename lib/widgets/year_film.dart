@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
@@ -208,7 +207,7 @@ class YearFilm extends StatelessWidget {
     final clear = fading ? 1 - filmSpan(s, 0, .55, Curves.easeInOut) : 0.0;
     final own = background(scene), before = background(previous ?? scene);
     Widget circles(YearScene scene) =>
-        CustomPaint(painter: _Circles(_circles(scene), t));
+        CustomPaint(painter: FilmGlows(_circles(scene), t));
 
     return MediaQuery.withNoTextScaling(
       child: DefaultTextStyle(
@@ -595,9 +594,9 @@ class YearFilm extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            Text(value, style: yearBigStyle(size, color)),
+            Text(value, style: filmBigStyle(size, color)),
             SizedBox(width: gap),
-            Text(unit, style: yearBigStyle(unitSize, AppColors.ink)),
+            Text(unit, style: filmBigStyle(unitSize, AppColors.ink)),
           ]));
 
   static Widget _card(double width, double height, Color color, Widget child,
@@ -635,7 +634,7 @@ class YearFilm extends StatelessWidget {
                     height: height,
                     width: width,
                     child: _fit(Text(title,
-                        style: yearBigStyle(size, AppColors.ink))))),
+                        style: filmBigStyle(size, AppColors.ink))))),
             width: width),
       ];
 
@@ -701,20 +700,20 @@ class YearFilm extends StatelessWidget {
           SizedBox(
               height: 40,
               child: _fit(Text(name == null ? 'This is' : '$name,',
-                  style: yearBigStyle(39, AppColors.ink))))),
+                  style: filmBigStyle(39, AppColors.ink))))),
       _at(
           24,
           103,
           _fit(Text(
               '${name == null ? 'your' : 'this is your'} ${wrap.year}'
               '${started == null ? '.' : ''}',
-              style: yearBigStyle(39, AppColors.ink)))),
+              style: filmBigStyle(39, AppColors.ink)))),
       if (started != null)
         _at(
             24,
             142,
             _fit(Text('since ${DateFormat('MMMM').format(started)}.',
-                style: yearBigStyle(39, AppColors.ink)))),
+                style: filmBigStyle(39, AppColors.ink)))),
       _at(
           24,
           started == null ? 150 : 189,
@@ -725,7 +724,7 @@ class YearFilm extends StatelessWidget {
         Positioned(
             left: _cell(biggest).at.dx - 3,
             top: _cell(biggest).at.dy - 2,
-            child: filmCircle(_cell(biggest).size + 5, YearColors.lime.$1)),
+            child: filmCircle(_cell(biggest).size + 5, FilmColors.lime.$1)),
       for (var month = wrap.firstMonth; month < 12; month++) ...[
         if (month != wrap.fullestMonth)
           Positioned(
@@ -807,7 +806,7 @@ class YearFilm extends StatelessWidget {
           24,
           508,
           Text('${(wrap.weekStreak * lit).round()}',
-              style: yearBigStyle(86, _coral))),
+              style: filmBigStyle(86, _coral))),
       _at(
           24,
           598,
@@ -875,20 +874,20 @@ class YearFilm extends StatelessWidget {
               _card(
                   312,
                   66,
-                  YearColors.lime.$1,
+                  FilmColors.lime.$1,
                   Row(children: [
                     Expanded(
                         child: _fit(Text(_length(wrap.averageSeconds!),
-                            style: yearBigStyle(31, YearColors.lime.$2)))),
+                            style: filmBigStyle(31, FilmColors.lime.$2)))),
                     const SizedBox(width: 10),
                     _text('average workout.\nAll in, every time.',
-                        size: 14, color: YearColors.lime.$2),
+                        size: 14, color: FilmColors.lime.$2),
                   ])))),
     ];
   }
 
   /// Lavender dark enough to read on the pale pages.
-  static const _deep = YearColors.deep;
+  static const _deep = FilmColors.deep;
 
   // The longest workout's bar, which Drip rides up.
   static const _barsFloor = 596.0;
@@ -952,7 +951,7 @@ class YearFilm extends StatelessWidget {
                     child: _fit(Text(
                         _length(shortest.seconds +
                             (longest.seconds - shortest.seconds) * p),
-                        style: yearBigStyle(42, Colors.white)))),
+                        style: filmBigStyle(42, Colors.white)))),
                 const SizedBox(height: 2),
                 _fit(_text(
                     times >= 2
@@ -979,10 +978,10 @@ class YearFilm extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    _text('Shortest', size: 13, color: YearColors.lavender.$2),
+                    _text('Shortest', size: 13, color: FilmColors.lavender.$2),
                     const SizedBox(height: 3),
                     _fit(Text(_length(shortest.seconds),
-                        style: yearBigStyle(25, YearColors.lavender.$2))),
+                        style: filmBigStyle(25, FilmColors.lavender.$2))),
                   ]),
             )),
       ),
@@ -1097,7 +1096,7 @@ class YearFilm extends StatelessWidget {
                         '${_clock((hour + 1) % 24)}',
                     _ => _clock(hour),
                   },
-                  style: yearBigStyle(84, AppColors.ink))))),
+                  style: filmBigStyle(84, AppColors.ink))))),
       _at(24, 174, filmRise(s, .5, _fit(_text(line, size: 17)))),
       for (var i = 0; i < 24; i++)
         Builder(builder: (_) {
@@ -1161,7 +1160,7 @@ class YearFilm extends StatelessWidget {
                                           ? _lime
                                           : Color.lerp(
                                               const Color(0xFFF6F3FE),
-                                              YearColors.lavender.$1,
+                                              FilmColors.lavender.$1,
                                               count / busiest),
                                       borderRadius: BorderRadius.circular(11)),
                                   child: FittedBox(
@@ -1193,7 +1192,7 @@ class YearFilm extends StatelessWidget {
                 s,
                 at,
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('$value', style: yearBigStyle(66, color)),
+                  Text('$value', style: filmBigStyle(66, color)),
                   const SizedBox(height: 5),
                   _text(words, size: 14),
                 ])));
@@ -1221,7 +1220,7 @@ class YearFilm extends StatelessWidget {
                       '${breaks == 1 ? '1 comeback.' : '$breaks comebacks.'}'
                       '${perWeek == null ? '' : ' An average of $perWeek workouts a week.'}',
                       size: 17,
-                      color: YearColors.coral.$2),
+                      color: FilmColors.coral.$2),
                 ),
               ))),
       Positioned(
@@ -1352,14 +1351,14 @@ class YearFilm extends StatelessWidget {
             _card(
                 312,
                 80,
-                YearColors.lavender.$1,
+                FilmColors.lavender.$1,
                 Row(children: [
                   Expanded(
                       child: _fit(Text(_number.format((perDay * up).round()),
-                          style: yearBigStyle(42, YearColors.lavender.$2)))),
+                          style: filmBigStyle(42, FilmColors.lavender.$2)))),
                   const SizedBox(width: 10),
                   _text('steps a day,\non average',
-                      size: 15, color: YearColors.lavender.$2),
+                      size: 15, color: FilmColors.lavender.$2),
                 ]))),
       if (small.isNotEmpty)
         row(
@@ -1371,22 +1370,22 @@ class YearFilm extends StatelessWidget {
                 _card(
                     small.length == 1 ? 312 : 152,
                     54,
-                    (i == 0 ? YearColors.coral : YearColors.pink).$1,
+                    (i == 0 ? FilmColors.coral : FilmColors.pink).$1,
                     _fit(Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
                           Text(value,
-                              style: yearBigStyle(
+                              style: filmBigStyle(
                                   22,
-                                  (i == 0 ? YearColors.coral : YearColors.pink)
+                                  (i == 0 ? FilmColors.coral : FilmColors.pink)
                                       .$2)),
                           const SizedBox(width: 6),
                           _text(words,
                               size: 12.5,
                               weight: FontWeight.w500,
                               color:
-                                  (i == 0 ? YearColors.coral : YearColors.pink)
+                                  (i == 0 ? FilmColors.coral : FilmColors.pink)
                                       .$2),
                         ])),
                     radius: 22,
@@ -1400,20 +1399,20 @@ class YearFilm extends StatelessWidget {
             _card(
                 312,
                 74,
-                YearColors.lime.$1,
+                FilmColors.lime.$1,
                 Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _fit(Text('Ahead of $ahead% of US adults',
-                          style: yearBigStyle(22, YearColors.lime.$2))),
+                          style: filmBigStyle(22, FilmColors.lime.$2))),
                       const SizedBox(height: 5),
                       _text(
                           ahead > 52
                               ? 'on weekly cardio and strength goals'
                               : 'on weekly cardio goals',
                           size: 13,
-                          color: YearColors.lime.$2),
+                          color: FilmColors.lime.$2),
                     ]))),
     ];
   }
@@ -1431,7 +1430,7 @@ class YearFilm extends StatelessWidget {
     // Each part has a colour of its own, on the figure and on its card.
     final colors = [
       for (var i = 0; i < parts.length; i++)
-        YearColors.along(.25 + .75 * i / math.max(1, parts.length - 1))
+        FilmColors.along(.25 + .75 * i / math.max(1, parts.length - 1))
     ];
     const wide = 312.0, gap = 8.0;
     // Up to three in a row, and never one card alone under three.
@@ -1578,7 +1577,7 @@ class YearFilm extends StatelessWidget {
                 Text(
                     // One shared count: each stops at its own total.
                     '${math.min(exercise.sets, (all[0].sets * _raceAt(s)).round())}',
-                    style: yearBigStyle(i == 0 ? 32 : 27, AppColors.ink)),
+                    style: filmBigStyle(i == 0 ? 32 : 27, AppColors.ink)),
                 _text(exercise.sets == 1 ? 'set' : 'sets',
                     size: 12, weight: FontWeight.w500),
               ]),
@@ -1605,7 +1604,7 @@ class YearFilm extends StatelessWidget {
                 s,
                 3.2,
                 _tinted('$lead ${lead == 1 ? 'set' : 'sets'} clear of second',
-                    YearColors.lime))),
+                    FilmColors.lime))),
     ];
   }
 
@@ -1700,19 +1699,19 @@ class YearFilm extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 9, vertical: 3),
                           decoration: BoxDecoration(
-                              color: YearColors.lime.$1,
+                              color: FilmColors.lime.$1,
                               borderRadius: BorderRadius.circular(99)),
                           child: _text('+${_weight(gain)} $weightUnit',
-                              size: 12, color: YearColors.lime.$2))),
+                              size: 12, color: FilmColors.lime.$2))),
                 ]),
                 const SizedBox(height: 3),
                 _fit(Row(children: [
-                  Text(_weight(start), style: yearBigStyle(20, _muted)),
+                  Text(_weight(start), style: filmBigStyle(20, _muted)),
                   const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 6),
                       child: Icon(Icons.arrow_forward_rounded,
                           size: 17, color: _muted)),
-                  Text(now, style: yearBigStyle(28, _deep)),
+                  Text(now, style: filmBigStyle(28, _deep)),
                   const SizedBox(width: 4),
                   _text(weightUnit,
                       size: 12, weight: FontWeight.w500, color: _muted),
@@ -1723,7 +1722,7 @@ class YearFilm extends StatelessWidget {
                   bar((jump.fromKg + (jump.toKg - jump.fromKg) * p) / heaviest,
                       const [_lavender, Color(0xFFB45FCB), _coral]),
                   bar(jump.fromKg / heaviest,
-                      [YearColors.lavender.$1, const Color(0xFFD3C5FB)]),
+                      [FilmColors.lavender.$1, const Color(0xFFD3C5FB)]),
                 ]),
               ]),
         ),
@@ -1828,30 +1827,6 @@ class YearFilm extends StatelessWidget {
     }
     return base;
   }
-}
-
-/// Soft glows that drift a few pixels.
-class _Circles extends CustomPainter {
-  final List<(Offset, double, Color)> circles;
-  final double t;
-  const _Circles(this.circles, this.t);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final (i, (center, radius, color)) in circles.indexed) {
-      final at = center +
-          Offset(6 * math.sin(t * .5 + i * 2), 7 * math.cos(t * .4 + i));
-      canvas.drawCircle(
-          at,
-          radius,
-          Paint()
-            ..shader = ui.Gradient.radial(
-                at, radius, [color, color.withValues(alpha: 0)]));
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Circles old) => old.t != t || old.circles != circles;
 }
 
 /// A flame for each week, together shaped like one big flame.
@@ -2023,7 +1998,7 @@ class _Road extends CustomPainter {
     if (best > 0) {
       for (final metric in _way(from, from + run - 1).computeMetrics()) {
         canvas.drawPath(metric.extractPath(0, metric.length * best),
-            band(YearColors.coral.$1));
+            band(FilmColors.coral.$1));
       }
     }
     final lit = flame(25 * _scale, const Color(0xFFFFB3A6));

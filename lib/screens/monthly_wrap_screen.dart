@@ -8,6 +8,7 @@ import '../models/monthly_wrap.dart';
 import '../state/auth_notifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/drip_fill.dart';
+import '../widgets/film_kit.dart';
 import '../widgets/muscle_icon.dart';
 import '../widgets/share_image_sheet.dart';
 
@@ -61,7 +62,6 @@ class MonthlyWrapCard extends StatelessWidget {
   static const dripCenter =
       Offset(360 - _side - dripSize / 2, _top + _brand + _gap + dripSize / 2);
 
-  static const _background = Color(0xFFF6F4FC);
   static const _muted = AppColors.referenceMuted;
   static const _chip = Color(0xFFF3F2F6);
 
@@ -116,11 +116,12 @@ class MonthlyWrapCard extends StatelessWidget {
         child: icon,
       );
 
-  static Widget _icon(IconData icon, {Color color = AppColors.ink}) =>
-      Icon(icon, size: 17, color: color);
+  static Widget Function(Color) _icon(IconData icon) =>
+      (color) => Icon(icon, size: 17, color: color);
 
   /// A bold number with a smaller muted unit: "6 sets".
-  static Widget _value(String value, String unit, {double size = 19}) =>
+  static Widget _value(String value, String unit,
+          {double size = 19, Color? color}) =>
       Text.rich(
         TextSpan(children: [
           TextSpan(
@@ -129,33 +130,34 @@ class MonthlyWrapCard extends StatelessWidget {
                   fontSize: size,
                   fontWeight: FontWeight.w600,
                   letterSpacing: -.4,
-                  color: AppColors.ink)),
+                  color: color ?? AppColors.ink)),
           if (unit.isNotEmpty)
             TextSpan(
                 text: ' $unit',
                 style: TextStyle(
                     fontSize: size * .66,
                     fontWeight: FontWeight.w500,
-                    color: _muted)),
+                    color: color ?? _muted)),
         ]),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       );
 
-  /// A white stat tile: colored icon circle, then the number.
-  static Widget _stat(Widget icon, Color circle, String value, String unit) =>
+  /// A soft tinted tile: white icon circle, then the number.
+  static Widget _stat(Widget Function(Color) icon, (Color, Color) tint,
+          String value, String unit) =>
       Container(
         padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
         decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            color: tint.$1, borderRadius: BorderRadius.circular(20)),
         child: Row(children: [
-          _circle(icon, circle),
+          _circle(icon(tint.$2), Colors.white.withValues(alpha: .75)),
           const SizedBox(width: 9),
           Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: _value(value, unit),
+              child: _value(value, unit, color: tint.$2),
             ),
           ),
         ]),
@@ -211,31 +213,45 @@ class MonthlyWrapCard extends StatelessWidget {
       if (steps != null) _Ring(steps / MonthlyWrap.dailySteps, AppColors.lime),
     ];
 
-    final stats = [
+    final totals = [
       if (wrap.strengthSets > 0)
-        _stat(
-            _icon(Icons.fitness_center_rounded),
-            AppColors.paleLavender,
-            _number.format(wrap.strengthSets),
-            wrap.strengthSets == 1 ? 'set' : 'sets'),
-      if (time != null)
-        _stat(_icon(Icons.timer_outlined), AppColors.lime, time.$1, time.$2),
+        (
+          _icon(Icons.fitness_center_rounded),
+          _number.format(wrap.strengthSets),
+          wrap.strengthSets == 1 ? 'set' : 'sets'
+        ),
+      if (time != null) (_icon(Icons.timer_outlined), time.$1, time.$2),
       if (volume != null)
-        _stat(_icon(Icons.trending_up_rounded, color: Colors.white),
-            AppColors.coral, volume, '$weightUnit lifted'),
+        (_icon(Icons.trending_up_rounded), volume, '$weightUnit lifted'),
       if (wrap.records.isNotEmpty)
-        _stat(_icon(Icons.emoji_events_rounded), AppColors.lime,
-            '${wrap.records.length}', wrap.records.length == 1 ? 'PR' : 'PRs'),
+        (
+          _icon(Icons.emoji_events_rounded),
+          '${wrap.records.length}',
+          wrap.records.length == 1 ? 'PR' : 'PRs'
+        ),
       if (wrap.longestStreak > 1)
-        _stat(_icon(Icons.local_fire_department_rounded, color: Colors.white),
-            purple, '${wrap.longestStreak}', 'day streak'),
+        (
+          _icon(Icons.local_fire_department_rounded),
+          '${wrap.longestStreak}',
+          'day streak'
+        ),
       if (moved != null && moved > 0)
-        _stat(
-            const MuscleIcon('cardio', size: 18, color: Colors.white),
-            AppColors.coral,
-            _distanceValue(moved),
-            '${miles ? 'mi' : 'km'} moved'),
-    ].take(4).toList();
+        (
+          (color) => MuscleIcon('cardio', size: 18, color: color),
+          _distanceValue(moved),
+          '${miles ? 'mi' : 'km'} moved'
+        ),
+    ].take(4);
+    const tints = [
+      FilmColors.lavender,
+      FilmColors.coral,
+      FilmColors.lime,
+      FilmColors.pink,
+    ];
+    final stats = [
+      for (final (i, (icon, value, unit)) in totals.indexed)
+        _stat(icon, tints[i], value, unit),
+    ];
 
     final content = Column(
         mainAxisSize: MainAxisSize.min,
@@ -257,7 +273,7 @@ class MonthlyWrapCard extends StatelessWidget {
                           style: const TextStyle(
                               fontSize: 34,
                               height: 1,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               letterSpacing: -1.2,
                               color: AppColors.ink)),
                       const SizedBox(height: 2),
@@ -322,8 +338,9 @@ class MonthlyWrapCard extends StatelessWidget {
                                 wrap.topMuscles.isEmpty
                                     ? ''
                                     : wrap.topMuscles.first,
-                                size: 19),
-                            AppColors.coral),
+                                size: 19,
+                                color: FilmColors.coral.$2),
+                            FilmColors.coral.$1),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(top.name,
@@ -362,8 +379,10 @@ class MonthlyWrapCard extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(99)),
                             child:
                                 Row(mainAxisSize: MainAxisSize.min, children: [
-                              _circle(MuscleIcon(muscle, size: 16),
-                                  AppColors.paleLavender,
+                              _circle(
+                                  MuscleIcon(muscle,
+                                      size: 16, color: FilmColors.lavender.$2),
+                                  FilmColors.lavender.$1,
                                   size: 28),
                               const SizedBox(width: 7),
                               Text(muscle,
@@ -414,7 +433,7 @@ class MonthlyWrapCard extends StatelessWidget {
                             style: const TextStyle(
                                 fontSize: 25,
                                 height: 1.1,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 letterSpacing: -.6,
                                 color: AppColors.ink)),
                         const SizedBox(height: 5),
@@ -448,7 +467,11 @@ class MonthlyWrapCard extends StatelessWidget {
       height: size.height,
       padding: const EdgeInsets.fromLTRB(_side, _top, _side, 16),
       decoration: BoxDecoration(
-          color: _background, borderRadius: BorderRadius.circular(28)),
+          gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFF0EBFE), Color(0xFFFDFCFF)]),
+          borderRadius: BorderRadius.circular(28)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
           height: _brand,
@@ -473,7 +496,7 @@ class MonthlyWrapCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                    color: AppColors.paleLavender,
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(99)),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,

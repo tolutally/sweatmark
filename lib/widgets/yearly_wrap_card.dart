@@ -8,6 +8,7 @@ import '../models/yearly_wrap.dart';
 import '../screens/monthly_wrap_screen.dart' show MonthlyWrapCard;
 import '../theme/app_theme.dart';
 import 'drip_fill.dart';
+import 'film_kit.dart';
 import 'year_film.dart' show YearFilm;
 
 /// "4.3M", "215k" or "8,240".
@@ -18,43 +19,6 @@ String compactNumber(double value) => value >= 1e6
         : NumberFormat.decimalPattern().format(value.round());
 
 const lbPerKg = 2.2046226218;
-
-/// The colours every page of the year shares.
-abstract final class YearColors {
-  static const deep = Color(0xFF5B45B5);
-
-  /// Soft cards, each with a deep shade of itself to write in.
-  static const lavender = (Color(0xFFE4DAFD), Color(0xFF5B3FC0));
-  static const coral = (Color(0xFFFFDDD9), Color(0xFFD23A44));
-  static const lime = (Color(0xFFEDF9AE), Color(0xFF4A5600));
-  static const pink = (Color(0xFFF7DAF0), Color(0xFF9C3A93));
-
-  /// Lavender, violet, then warming to coral.
-  static const flow = [
-    AppColors.lavender,
-    Color(0xFF7A5BE6),
-    Color(0xFFB45FCB),
-    Color(0xFFF2668A),
-    AppColors.coral,
-  ];
-
-  /// The colour [at] a share, 0 to 1, of the way along [flow].
-  static Color along(double at) {
-    final x = at.clamp(0.0, 1.0) * (flow.length - 1);
-    final i = math.min(x.floor(), flow.length - 2);
-    return Color.lerp(flow[i], flow[i + 1], x - i)!;
-  }
-}
-
-/// The lettering of the year's big words and numbers: light on its feet.
-TextStyle yearBigStyle(double size, Color color,
-        {FontWeight weight = FontWeight.w500}) =>
-    TextStyle(
-        fontSize: size,
-        height: 1.0,
-        fontWeight: weight,
-        letterSpacing: -size * .03,
-        color: color);
 
 /// The logo on the left and the year on the right, on every page.
 class YearHeader extends StatelessWidget {
@@ -115,7 +79,7 @@ class YearlyWrapCard extends StatelessWidget {
   /// An untrained month is an empty, dozing Drip.
   static const dozing = DripPose(mood: .15, lids: .6);
 
-  static const _deep = YearColors.deep;
+  static const _deep = FilmColors.deep;
 
   static TextStyle _light(double size, Color color) => TextStyle(
       fontSize: size,
@@ -125,10 +89,10 @@ class YearlyWrapCard extends StatelessWidget {
       color: color);
 
   static const _tints = [
-    YearColors.lavender,
-    YearColors.coral,
-    YearColors.lime,
-    YearColors.pink,
+    FilmColors.lavender,
+    FilmColors.coral,
+    FilmColors.lime,
+    FilmColors.pink,
   ];
 
   static Widget _total(String value, String label, (Color, Color) tint) =>
@@ -326,7 +290,7 @@ class _RingPainter extends CustomPainter {
 
     for (final (i, sets) in days.indexed) {
       final angle = (i + .5) * turn;
-      final color = YearColors.along(i / days.length);
+      final color = FilmColors.along(i / days.length);
       if (sets == 0) {
         canvas.drawCircle(at(angle, _inner), .85,
             Paint()..color = color.withValues(alpha: .4));
