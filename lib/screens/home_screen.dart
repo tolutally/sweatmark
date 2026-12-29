@@ -212,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Last month's wrap, featured on the 1st to 4th: opens the film.
+  /// A month's wrap, featured from its 28th to the next 6th: opens the film.
   Widget _wrapCard(DateTime month) {
     final name = DateFormat('MMMM').format(month);
     void open() {
@@ -304,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.ink)),
                         const SizedBox(height: 3),
-                        const Text('Watch your whole year in one film',
+                        const Text('Watch your year in one film',
                             style: TextStyle(
                                 fontSize: 13.5, color: AppColors.ink)),
                       ]),
@@ -1089,8 +1089,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             MonthlyStats.calculate(history, featured, now: now).workouts > 0
         ? featured
         : null;
-    // Last year's wrap stays on Home for the first two weeks of January.
-    final lastYear = now.day <= 14 ? YearlyWrap.featuredYear(now) : null;
+    // The year's wrap takes the place of December's.
+    final lastYear = YearlyWrap.featuredYear(now);
     final wrapYear = lastYear != null &&
             MonthlyStats.calculate(history, DateTime(lastYear),
                         now: now, year: true)
@@ -1195,7 +1195,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   _yearWrapCard(wrapYear),
                   const SizedBox(height: 14),
                 ],
-                // On the 1st to 4th, last month's wrap leads Home.
+                // From the 28th to the 6th, the month's wrap leads Home.
                 if (wrapMonth != null) ...[
                   _wrapCard(wrapMonth),
                   const SizedBox(height: 14),

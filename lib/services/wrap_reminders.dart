@@ -33,11 +33,17 @@ class WrapReminder {
   }
 }
 
-/// When to remind people their monthly wrap is ready: the 1st to the 4th of
-/// the next month, morning and evening, until they open it.
+/// When to remind people a wrap is ready, until they open it. It is featured
+/// for ten days; these five are enough without nagging.
 class WrapReminders {
-  /// Local times of day the reminders go out.
-  static const times = [(10, 0), (18, 30)];
+  /// The month after the wrap's own (0 or 1), the day, and the local time.
+  static const times = [
+    (month: 0, day: MonthlyWrap.opensOn, hour: 10, minute: 0),
+    (month: 0, day: MonthlyWrap.opensOn, hour: 18, minute: 30),
+    (month: 1, day: 1, hour: 10, minute: 0),
+    (month: 1, day: 4, hour: 18, minute: 30),
+    (month: 1, day: MonthlyWrap.featuredUntil, hour: 18, minute: 30),
+  ];
 
   /// Notification IDs used for wrap reminders: two blocks that alternate by
   /// month, so this month's and next month's never collide.
@@ -46,53 +52,63 @@ class WrapReminders {
     for (var i = 0; i < 20; i++) firstId + i,
   ];
 
-  static int idFor(DateTime month, int day, int slot) =>
-      firstId + (month.month % 2) * 10 + (day - 1) * times.length + slot;
-
   /// IDs of every reminder for [month]'s wrap.
   static List<int> idsFor(DateTime month) => [
-        for (var day = 1; day <= MonthlyWrap.featuredDays; day++)
-          for (var slot = 0; slot < times.length; slot++)
-            idFor(month, day, slot)
+        for (var i = 0; i < times.length; i++)
+          firstId + (month.month % 2) * 10 + i
       ];
 
-  /// Reminders still to come after [now]: for last month's wrap (if it has
-  /// workouts and hasn't been opened) and, scheduled ahead so they arrive
-  /// even if the app isn't opened, for this month's (if it has workouts so
-  /// far).
+  /// Reminders still to come after [now]: for last month's wrap and,
+  /// scheduled ahead so they arrive even if the app isn't opened, this
+  /// month's. Only for wraps with workouts that haven't been opened.
+  /// December's are for the whole year's wrap, so [trained] is asked about
+  /// the year then.
   static List<WrapReminder> plan(
       {required DateTime now,
       required bool Function(DateTime month) trained,
       required bool Function(DateTime month) opened}) {
     final reminders = <WrapReminder>[];
-    for (final shown in [
+    for (final month in [
+      DateTime(now.year, now.month - 1),
       DateTime(now.year, now.month),
-      DateTime(now.year, now.month + 1),
     ]) {
-      final month = DateTime(shown.year, shown.month - 1);
       if (!trained(month) || opened(month)) continue;
-      final name = DateFormat('MMMM').format(month);
-      for (var day = 1; day <= MonthlyWrap.featuredDays; day++) {
-        for (final (slot, (hour, minute)) in times.indexed) {
-          final at = DateTime(shown.year, shown.month, day, hour, minute);
-          if (!at.isAfter(now)) continue;
-          final last = day == MonthlyWrap.featuredDays && slot == 1;
-          reminders.add(WrapReminder(
-            id: idFor(month, day, slot),
-            at: at,
-            month: month,
-            title: last
-                ? 'Last chance: your $name wrap 🎬'
-                : slot == 0
-                    ? 'Your $name wrap is ready 🎬'
-                    : 'Your $name, as a short film 🎬',
-            body: last
-                ? 'It leaves Home tonight. Watch your month and share it.'
-                : slot == 0
-                    ? 'See your workouts, PRs and go-to lift in motion.'
-                    : 'Watch it, then share the video or the image.',
-          ));
-        }
+      final year = MonthlyWrap.isYears(month);
+      final name = year ? '${month.year}' : DateFormat('MMMM').format(month);
+      final ids = idsFor(month);
+      for (final (i, time) in times.indexed) {
+        final at = DateTime(month.year, month.month + time.month, time.day,
+            time.hour, time.minute);
+        if (!at.isAfter(now)) continue;
+        final (title, body) = switch (i) {
+          0 => (
+              'Your $name wrap is ready 🎬',
+              year
+                  ? 'Your whole year with Drip, in one film.'
+                  : 'See your workouts, PRs and go-to lift in motion.'
+            ),
+          1 => (
+              'Your $name, as a short film 🎬',
+              'Watch it, then share the video or the image.'
+            ),
+          2 => (
+              'That’s $name, done 🎬',
+              year
+                  ? 'Your wrap now covers the whole year.'
+                  : 'Your wrap now covers the whole month.'
+            ),
+          3 => (
+              'Seen your $name wrap yet? 🎬',
+              'Drip has been waiting to show you.'
+            ),
+          _ => (
+              'Last chance: your $name wrap 🎬',
+              'It leaves Home tonight. Watch your '
+                  '${year ? 'year' : 'month'} and share it.'
+            ),
+        };
+        reminders.add(WrapReminder(
+            id: ids[i], at: at, month: month, title: title, body: body));
       }
     }
     return reminders;

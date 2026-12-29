@@ -118,7 +118,13 @@ void main() {
     expect(full.weeks, 53);
     expect(full.weekStreak, 53);
     expect(full.everyWeek, isTrue);
-    expect(year([lift('One', DateTime(2025, 5, 5, 7))], year: 2025).weeks, 52);
+    expect(
+        year([
+          lift('Before', DateTime(2024, 5, 5, 7)),
+          lift('One', DateTime(2025, 5, 5, 7))
+        ], year: 2025)
+            .weeks,
+        52);
 
     final gap = year(everyWeek(skip: {20}));
     expect(gap.weekStreak, 32);
@@ -300,11 +306,47 @@ void main() {
     expect(BodyPart.of('Unspecified'), isNull);
   });
 
-  test('a year opens when it is over and is featured through January', () {
-    expect(YearlyWrap.isReady(2026, DateTime(2026, 12, 31, 23, 59)), isFalse);
-    expect(YearlyWrap.isReady(2026, DateTime(2027)), isTrue);
-    expect(YearlyWrap.featuredYear(DateTime(2027, 1, 31)), 2026);
-    expect(YearlyWrap.featuredYear(DateTime(2027, 2, 1)), isNull);
+  test('a year opens on December 28 and is featured until January 6', () {
+    expect(YearlyWrap.isReady(2026, DateTime(2026, 12, 27, 23, 59)), isFalse);
+    expect(YearlyWrap.isReady(2026, DateTime(2026, 12, 28)), isTrue);
+    expect(YearlyWrap.featuredYear(DateTime(2026, 12, 27, 23)), isNull);
+    expect(YearlyWrap.featuredYear(DateTime(2026, 12, 28)), 2026);
+    expect(YearlyWrap.featuredYear(DateTime(2027, 1, 6, 23)), 2026);
+    expect(YearlyWrap.featuredYear(DateTime(2027, 1, 7)), isNull);
+    expect(YearlyWrap.featuredYear(DateTime(2026, 10, 28)), isNull);
+  });
+
+  test('a year seen on December 28 is not marked down for the days left', () {
+    final wrap = year(everyWeek(), now: DateTime(2026, 12, 28, 9));
+    expect(wrap.weeks, 52, reason: 'the week that just began is not missed');
+    expect(wrap.everyWeek, isTrue);
+  });
+
+  test('someone who started partway gets the time since', () {
+    final history = [
+      for (var week = 0; week < 8; week++)
+        lift('Week $week', DateTime(2026, 11, 5 + week * 7, 7)),
+    ];
+    final wrap = year(history);
+    expect(wrap.started, DateTime(2026, 11, 5));
+    expect(wrap.firstMonth, 10);
+    expect(wrap.monthCount, 2);
+    expect(wrap.weeks, 8, reason: 'none from before they started');
+    expect(wrap.everyWeek, isTrue);
+    // Training last year, or from January, makes it a whole year.
+    expect(year([lift('Old', DateTime(2025, 12, 20, 7)), ...history]).started,
+        isNull);
+    expect(year([lift('Jan', DateTime(2026, 1, 31, 7)), ...history]).started,
+        isNull);
+    // The next year is a whole one too.
+    expect(
+        year([...history, lift('Feb', DateTime(2027, 2, 3, 7))],
+                now: DateTime(2028, 1, 2), year: 2027)
+            .started,
+        isNull);
+    // A few weeks are too few to compare with anyone's habits.
+    expect(
+        year([lift('Late', DateTime(2026, 12, 9, 7))]).weeklyStrengthDays, 0);
   });
 
   test('a busy year gets every page, a tiny one only what it has', () {
@@ -454,6 +496,55 @@ void main() {
     }
   });
 
+  testWidgets('starting in any month fits the first page, streak and card',
+      (tester) async {
+    phone(tester);
+    await realFont();
+    const names = [
+      'February', 'March', 'April', 'May', 'June', 'July', 'August', //
+      'September', 'October', 'November', 'December'
+    ];
+    for (final (i, name) in names.indexed) {
+      final first = DateTime(2026, i + 2, 2, 7);
+      final wrap = year([
+        for (var day = first;
+            day.year == 2026;
+            day = DateTime(day.year, day.month, day.day + 7, 7))
+          lift('Push', day),
+      ]);
+      final script = YearFilmScript.of(wrap);
+      expect(script.scenes, contains(YearScene.streak), reason: name);
+      for (final (page, scene) in script.scenes.indexed) {
+        await tester.pumpWidget(MaterialApp(
+            theme: lightTheme,
+            home: Center(
+                child: YearFilm(
+                    wrap: wrap,
+                    t: page == 0
+                        ? 0
+                        : script.startOf(page) + scene.seconds * .9,
+                    displayName: 'Sam Rivers'))));
+        expect(tester.takeException(), isNull, reason: '$name, $scene');
+        if (page > 0) continue;
+        expect(find.text('since $name.'), findsOneWidget);
+        final film = tester.getRect(find.byType(YearFilm));
+        final drips = find.byType(DripFill);
+        expect(drips, findsNWidgets(11 - i));
+        final all = [
+          for (var d = 0; d < 11 - i; d++) tester.getRect(drips.at(d))
+        ];
+        for (final (d, rect) in all.indexed) {
+          expect(rect.left, greaterThanOrEqualTo(film.left), reason: name);
+          expect(rect.right, lessThanOrEqualTo(film.right), reason: name);
+          for (final other in all.skip(d + 1)) {
+            expect(rect.overlaps(other), isFalse, reason: name);
+          }
+        }
+      }
+      expect(find.text('You started\nsomething\nin 2026.'), findsOneWidget);
+    }
+  });
+
   testWidgets('the card shows the totals it has and hides the rest',
       (tester) async {
     phone(tester);
@@ -532,10 +623,14 @@ void main() {
   Widget stats(DateTime now) =>
       StatsScreen(healthAvailable: false, clock: () => now);
 
-  testWidgets('Stats features the year in January, then keeps it by year',
+  testWidgets('Stats features the year for ten days, then keeps it by year',
       (tester) async {
     final history = [lift('June', DateTime(2026, 6, 10, 7))];
-    final january = DateTime(2027, 1, 20, 9);
+    final opens = DateTime(2026, 12, 28, 9);
+    await pumpApp(tester, opens, history, stats(opens));
+    await tester.pumpAndSettle();
+    expect(find.text('Your 2026 wrap is ready'), findsOneWidget);
+    final january = DateTime(2027, 1, 6, 9);
     await pumpApp(tester, january, history, stats(january));
     await tester.pumpAndSettle();
     expect(find.text('Your 2026 wrap is ready'), findsOneWidget);
@@ -562,11 +657,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stats-year-wrap')), findsNothing,
         reason: 'nothing logged in 2025');
+
+    // December keeps the year's wrap in place of its own.
+    await tester.pumpWidget(const SizedBox());
+    final later = DateTime(2027, 1, 20, 9);
+    await pumpApp(tester, later, history, stats(later));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('stats-year-wrap')), findsNothing);
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your 2026 wrap'), findsOneWidget);
+    expect(find.textContaining('December wrap'), findsNothing);
   });
 
   testWidgets('steps and Watch times reach the film from Apple Health',
       (tester) async {
-    final january = DateTime(2027, 1, 20, 9);
+    final january = DateTime(2027, 1, 3, 9);
     final at = DateTime(2026, 6, 10, 7);
     final asked = <DateTime>[];
     await pumpApp(
@@ -578,7 +684,7 @@ void main() {
             clock: () => january,
             healthReader: (_, from, __) async {
               asked.add(from);
-              return HealthSummary(steps: 3650000, sessions: [
+              return HealthSummary(steps: 2050000, sessions: [
                 HealthActivity(
                     id: 'watch',
                     start: at,
@@ -589,7 +695,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('stats-year-wrap')));
     await tester.pumpAndSettle();
-    expect(asked, contains(DateTime(2026)));
+    expect(asked, contains(DateTime(2026, 6, 10)),
+        reason: 'only since they started');
     final film = tester.widget<YearFilm>(find.byType(YearFilm));
     expect(film.wrap.stepsPerDay, 10000);
     expect(film.wrap.totalSeconds, 45 * 60);
@@ -597,7 +704,7 @@ void main() {
     expect(film.script.scenes, contains(YearScene.cardio));
   });
 
-  testWidgets('Home leads with the year for two weeks and opens it on Stats',
+  testWidgets('Home leads with the year until the 6th and opens it on Stats',
       (tester) async {
     final history = [lift('June', DateTime(2026, 6, 10, 7))];
     Widget home(DateTime now) => HomeScreen(clock: () => now);
@@ -615,7 +722,7 @@ void main() {
     expect(find.byType(YearFilm), findsOneWidget);
     expect(nav.pendingYear, isNull, reason: 'opens once');
 
-    final late = DateTime(2027, 1, 15, 9);
+    final late = DateTime(2027, 1, 7, 9);
     await pumpApp(tester, late, history, home(late));
     expect(find.byKey(const ValueKey('home-year-wrap-card')), findsNothing);
     await pumpApp(

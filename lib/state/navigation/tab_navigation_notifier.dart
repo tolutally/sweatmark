@@ -27,6 +27,8 @@ class TabNavigationNotifier extends ChangeNotifier {
 
   /// Shows Stats and opens [month]'s wrap film there.
   void openWrap(DateTime month) {
+    // December's wrap is the whole year's.
+    if (month.month == DateTime.december) return openYearWrap(month.year);
     _pendingWrap = DateTime(month.year, month.month);
     _currentIndex = stats;
     notifyListeners();

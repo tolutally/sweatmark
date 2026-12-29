@@ -12,7 +12,7 @@ class MonthlyWrap {
   /// First day of the month.
   final DateTime month;
 
-  /// The month isn't over yet.
+  /// The month is still going and its wrap isn't open yet.
   final bool soFar;
   final int workouts;
   final int activeDays;
@@ -98,8 +98,9 @@ class MonthlyWrap {
     Map<String, Exercise> catalog = const {},
     HealthSummary? health,
   }) {
-    final soFar = month.year == now.year && month.month == now.month;
-    final days = soFar ? now.day : stats.dailyWorkouts.length;
+    final running = month.year == now.year && month.month == now.month;
+    final soFar = running && now.day < opensOn;
+    final days = running ? now.day : stats.dailyWorkouts.length;
 
     var longest = 0;
     var run = 0;
@@ -156,8 +157,12 @@ class MonthlyWrap {
               ? b.sets.compareTo(a.sets)
               : a.name.compareTo(b.name));
 
+    // With days still to go, being behind a whole month says nothing yet.
+    final unfinished = running && !soFar;
     double? share(num now, num before, bool known) =>
-        known && before > 0 ? (now - before) / before : null;
+        known && before > 0 && !(unfinished && now < before)
+            ? (now - before) / before
+            : null;
     bool timed(MonthlyStats s) =>
         s.workouts > 0 && s.timedWorkouts == s.workouts;
     bool weighed(MonthlyStats s) =>
@@ -189,8 +194,10 @@ class MonthlyWrap {
           ? null
           : (name: moves.first.name, media: moves.first.media),
       records: monthRecords,
-      workoutChange:
-          previous.workouts == 0 ? null : stats.workouts - previous.workouts,
+      workoutChange: previous.workouts == 0 ||
+              (unfinished && stats.workouts < previous.workouts)
+          ? null
+          : stats.workouts - previous.workouts,
       timeChange: share(stats.totalSeconds, previous.totalSeconds,
           timed(stats) && timed(previous)),
       volumeChange: share(stats.volumeKg, previous.volumeKg,
@@ -225,17 +232,32 @@ class MonthlyWrap {
   /// Whether there's anything to wrap up.
   bool get isEmpty => workouts == 0;
 
-  /// Days at the start of each month when last month's wrap is featured.
-  static const featuredDays = 4;
+  /// A wrap opens on this day of its month, and stays featured up to and
+  /// including [featuredUntil] of the next. Until the month is over it keeps
+  /// counting new workouts.
+  static const opensOn = 28;
+  static const featuredUntil = 6;
 
-  /// A month's wrap opens once the month is over, on the 1st of the next.
+  /// The month whose wrap is featured now, December included; null in between.
+  static DateTime? featuredWindow(DateTime now) => now.day >= opensOn
+      ? DateTime(now.year, now.month)
+      : now.day <= featuredUntil
+          ? DateTime(now.year, now.month - 1)
+          : null;
+
+  /// December has no wrap of its own: the whole year's takes its place.
+  static bool isYears(DateTime month) => month.month == DateTime.december;
+
   static bool isReady(DateTime month, DateTime now) =>
-      !DateTime(month.year, month.month + 1).isAfter(now);
+      !isYears(month) &&
+      !now.isBefore(DateTime(month.year, month.month, opensOn));
 
-  /// Last month, during the first [featuredDays] days of a month; otherwise
-  /// null. Past wraps stay available from their month in Stats.
-  static DateTime? featuredMonth(DateTime now) =>
-      now.day <= featuredDays ? DateTime(now.year, now.month - 1) : null;
+  /// The monthly wrap to feature now. Past wraps stay available from their
+  /// month in Stats.
+  static DateTime? featuredMonth(DateTime now) {
+    final month = featuredWindow(now);
+    return month == null || isYears(month) ? null : month;
+  }
 
   /// Recommended weekly cardio, in minutes (WHO guideline for adults).
   static const weeklyCardioMinutes = 150;

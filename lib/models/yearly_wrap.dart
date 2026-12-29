@@ -4,6 +4,7 @@ import '../data/exercise_catalog.dart';
 import 'exercise_model.dart';
 import 'health_activity.dart';
 import 'monthly_stats.dart';
+import 'monthly_wrap.dart';
 import 'workout_model.dart';
 
 /// The parts of the body the wrap's figure can fill.
@@ -61,6 +62,10 @@ enum LiftedThing {
 /// is null or empty, so the film leaves that page out and never shows zero.
 class YearlyWrap {
   final int year;
+
+  /// The day they started, when it was partway through the year; the wrap
+  /// then covers the time since, not a year with empty months.
+  final DateTime? started;
   final int workouts;
 
   /// Workouts in each month, January first.
@@ -82,7 +87,7 @@ class YearlyWrap {
   final List<int> weekdays;
 
   /// Whether each calendar week of the year (52 or 53, Monday first) had a
-  /// workout.
+  /// workout, from the week they started when that was partway through.
   final List<bool> trainedWeeks;
 
   /// Most days in a row without a workout, between two workouts.
@@ -127,6 +132,7 @@ class YearlyWrap {
 
   const YearlyWrap({
     required this.year,
+    this.started,
     required this.workouts,
     required this.months,
     this.totalSeconds,
@@ -163,6 +169,7 @@ class YearlyWrap {
   }) {
     final stats = MonthlyStats.calculate(history, DateTime(year),
         catalog: catalog, now: now, year: true, durations: durations);
+    final started = startedIn(year, history, now);
     final (weeks, longestBreak) = _weeks(year, history, now);
 
     final parts = <BodyPart, int>{};
@@ -178,10 +185,16 @@ class YearlyWrap {
       weekdays[at.weekday - 1]++;
     }
     final (topCardio, effort, strengthDays) = _cardio(stats, catalog);
-    final days = stats.dailyWorkouts.length;
+    // Only the days there were to train on: since they started, up to today.
+    final from = _date(started ?? DateTime(year));
+    final end = _date(now).add(const Duration(days: 1));
+    final newYear = DateTime.utc(year + 1);
+    final days =
+        (end.isBefore(newYear) ? end : newYear).difference(from).inDays;
 
     return YearlyWrap(
       year: year,
+      started: started,
       workouts: stats.workouts,
       months: List.unmodifiable(stats.monthlyWorkouts),
       totalSeconds: stats.timedWorkouts == 0 ? null : stats.totalSeconds,
@@ -189,7 +202,9 @@ class YearlyWrap {
       sessions: _sessions(stats, catalog, durations),
       hours: hours,
       weekdays: weekdays,
-      trainedWeeks: weeks,
+      trainedWeeks: started == null
+          ? weeks
+          : weeks.skipWhile((trained) => !trained).toList(),
       longestBreak: longestBreak,
       parts: [
         for (final e in parts.entries) (part: e.key, sets: e.value),
@@ -208,20 +223,51 @@ class YearlyWrap {
       steps: health?.steps,
       stepsPerDay: health?.perDay(health.steps, days),
       walkedKm: health?.distanceKm,
-      weeklyCardioMinutes: effort / 60 / (days / 7),
-      weeklyStrengthDays: strengthDays / (days / 7),
+      // A few good weeks aren't a habit to compare with anyone's.
+      weeklyCardioMinutes: days < 56 ? 0 : effort / 60 / (days / 7),
+      weeklyStrengthDays: days < 56 ? 0 : strengthDays / (days / 7),
     );
   }
 
-  /// A year's wrap opens once the year is over.
-  static bool isReady(int year, DateTime now) => now.year > year;
+  /// A year's wrap takes the place of December's, so it opens and is featured
+  /// on the same days as any month's.
+  static bool isReady(int year, DateTime now) =>
+      !now.isBefore(DateTime(year, DateTime.december, MonthlyWrap.opensOn));
 
-  /// Last year, all through January; otherwise null. Older wraps stay
-  /// available from their year in Stats.
-  static int? featuredYear(DateTime now) =>
-      now.month == DateTime.january ? now.year - 1 : null;
+  /// The year whose wrap is featured now, or null. Older wraps stay available
+  /// from their year in Stats.
+  static int? featuredYear(DateTime now) {
+    final month = MonthlyWrap.featuredWindow(now);
+    return month != null && MonthlyWrap.isYears(month) ? month.year : null;
+  }
+
+  static bool _counts(WorkoutLog w, DateTime now) =>
+      !w.isTestData &&
+      !w.timestamp.isAfter(now) &&
+      w.exercises.any((e) => e.sets.any((s) => s.isWorkingSet));
+
+  /// The day of someone's first workout ever, when that was partway through
+  /// [year]: in February or later. Null when they trained before that.
+  static DateTime? startedIn(
+      int year, Iterable<WorkoutLog> history, DateTime now) {
+    DateTime? first;
+    for (final w in history) {
+      if (!_counts(w, now)) continue;
+      if (first == null || w.timestamp.isBefore(first)) first = w.timestamp;
+    }
+    final day = first?.toLocal();
+    return day != null && day.year == year && day.month > DateTime.january
+        ? DateTime(day.year, day.month, day.day)
+        : null;
+  }
 
   bool get isEmpty => workouts == 0;
+
+  /// The first month covered (0 is January).
+  int get firstMonth => (started?.month ?? 1) - 1;
+
+  /// How many months it covers.
+  int get monthCount => 12 - firstMonth;
 
   /// The fullest month (0 is January); the first of them on a tie.
   int get fullestMonth => months.indexOf(months.reduce(math.max));
@@ -276,8 +322,7 @@ class YearlyWrap {
 
   /// Someone gets the streak page when nothing interrupted it, and otherwise
   /// the year's whole road, with its breaks and returns.
-  bool get showsStreak =>
-      everyWeek || (breaks == 0 && weekStreak >= streakWeeks);
+  bool get showsStreak => breaks == 0 && weekStreak >= streakWeeks;
   bool get showsRoad => breaks > 0 && weekStreak > 1;
 
   /// Shorter years say little about habits, and a long trip needs some hours.
@@ -344,10 +389,7 @@ class YearlyWrap {
     // Days are kept in UTC so clock changes can't shorten one.
     final days = {
       for (final w in history)
-        if (!w.isTestData &&
-            !w.timestamp.isAfter(now) &&
-            w.exercises.any((e) => e.sets.any((s) => s.isWorkingSet)))
-          _date(w.timestamp.toLocal())
+        if (_counts(w, now)) _date(w.timestamp.toLocal())
     }.toList()
       ..sort();
     final trained = {for (final day in days) _monday(day)};

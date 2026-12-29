@@ -123,8 +123,9 @@ class _YearFilmScreenState extends State<YearFilmScreen> {
   String get _cacheKey {
     final w = widget.wrap;
     return [
-      'year-v3',
+      'year-v4',
       w.year,
+      w.started,
       w.months,
       w.totalSeconds,
       w.averageSeconds,

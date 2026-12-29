@@ -228,15 +228,51 @@ void main() {
     }
   });
 
-  test('a wrap opens when its month ends and is featured for 4 days', () {
+  test('a wrap opens on the 28th and is featured until the 6th', () {
     final oct = DateTime(2026, 10);
-    expect(MonthlyWrap.isReady(oct, DateTime(2026, 10, 31, 23, 59)), isFalse);
-    expect(MonthlyWrap.isReady(oct, DateTime(2026, 11, 1)), isTrue);
+    expect(MonthlyWrap.isReady(oct, DateTime(2026, 10, 27, 23, 59)), isFalse);
+    expect(MonthlyWrap.isReady(oct, DateTime(2026, 10, 28)), isTrue);
     expect(MonthlyWrap.isReady(oct, DateTime(2027, 3, 9)), isTrue);
-    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 1)), oct);
-    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 4, 23)), oct);
-    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 5)), isNull);
-    expect(MonthlyWrap.featuredMonth(DateTime(2027, 1, 2)), DateTime(2026, 12));
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 10, 27, 23)), isNull);
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 10, 28)), oct);
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 6, 23)), oct);
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 11, 7)), isNull);
+    // February's opens on its last day, when it has 28.
+    expect(MonthlyWrap.featuredMonth(DateTime(2027, 2, 28)), DateTime(2027, 2));
+  });
+
+  test('December has no wrap of its own: the year takes its place', () {
+    final december = DateTime(2026, 12);
+    expect(MonthlyWrap.featuredMonth(DateTime(2026, 12, 28)), isNull);
+    expect(MonthlyWrap.featuredMonth(DateTime(2027, 1, 2)), isNull);
+    expect(MonthlyWrap.isReady(december, DateTime(2027, 3)), isFalse);
+    expect(MonthlyWrap.featuredWindow(DateTime(2027, 1, 6)), december);
+  });
+
+  test('a wrap seen before the month is over is not called behind', () {
+    final before = [
+      for (var day = 1; day <= 12; day++) lift('Sep', DateTime(2026, 9, day, 7))
+    ];
+    List<WorkoutLog> october(int count) => [
+          ...before,
+          for (var day = 1; day <= count; day++)
+            lift('Oct', DateTime(2026, 10, day, 7))
+        ];
+    final early =
+        wrapFor(october(11), DateTime(2026, 10), DateTime(2026, 10, 28, 9));
+    expect(early.soFar, isFalse);
+    expect(early.days, 28);
+    expect(early.workoutChange, isNull);
+    expect(early.volumeChange, isNull);
+    // Already ahead, or once the month is over, it does say.
+    expect(
+        wrapFor(october(14), DateTime(2026, 10), DateTime(2026, 10, 28, 9))
+            .workoutChange,
+        2);
+    expect(
+        wrapFor(october(11), DateTime(2026, 10), DateTime(2026, 11, 1, 9))
+            .workoutChange,
+        -1);
   });
 
   Future<void> pumpStats(

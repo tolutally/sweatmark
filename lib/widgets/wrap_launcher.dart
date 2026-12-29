@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/monthly_stats.dart';
+import '../models/monthly_wrap.dart';
 import '../services/notification_service.dart';
 import '../services/wrap_reminders.dart';
 import '../state/auth_notifier.dart';
@@ -19,7 +20,8 @@ final bool _notificationsAvailable =
 String _account(BuildContext context) =>
     context.read<AuthNotifier?>()?.user?.uid ?? 'local';
 
-/// Records that [month]'s wrap was watched, so its reminders stop.
+/// Records that [month]'s wrap was watched, so its reminders stop. The
+/// year's wrap goes by its December.
 void markWrapWatched(BuildContext context, DateTime month) {
   final account = _account(context);
   unawaited(() async {
@@ -103,7 +105,10 @@ class _WrapLauncherState extends State<WrapLauncher> {
     final plan = WrapReminders.plan(
       now: now,
       trained: (month) =>
-          MonthlyStats.calculate(history, month, now: now).workouts > 0,
+          MonthlyStats.calculate(history, month,
+                  now: now, year: MonthlyWrap.isYears(month))
+              .workouts >
+          0,
       opened: (month) => opened[month] ?? false,
     );
     // Only reschedule when something changed.

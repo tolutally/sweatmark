@@ -256,18 +256,47 @@ class YearFilm extends StatelessWidget {
 
   // ---- Drip ----
 
-  static const _cellSize = 78.0;
-  static Offset _cell(int month) =>
-      Offset(20 + (month % 4) * 81, 212 + (month ~/ 4) * 108);
+  /// The little Drip of a month (0 is January) on the first page. Someone who
+  /// started partway gets only the months since, each bigger.
+  ({Offset at, double size}) _cell(int month) {
+    if (wrap.started == null) {
+      return (
+        at: Offset(20 + (month % 4) * 81, 212 + (month ~/ 4) * 108),
+        size: 78
+      );
+    }
+    final n = wrap.monthCount, i = month - wrap.firstMonth;
+    final columns = n <= 3
+        ? n
+        : n == 4
+            ? 2
+            : n <= 9
+                ? 3
+                : 4;
+    final rows = (n / columns).ceil(), row = i ~/ columns;
+    final width = 324 / columns, height = 282 / rows;
+    final size = math.min(math.min(height - 26, width - 8), 170.0);
+    // A last row that isn't full stands in the middle.
+    final inRow = math.min(columns, n - row * columns);
+    return (
+      at: Offset(
+          18 +
+              (columns - inRow) * width / 2 +
+              (i % columns + .5) * width -
+              size / 2,
+          250 + (row + .5) * height - (size + 18) / 2),
+      size: size
+    );
+  }
 
   /// Where Drip stands [s] seconds into a page.
   ({Offset center, double size}) _spot(YearScene scene, double s) {
     switch (scene) {
       case YearScene.year:
+        final cell = _cell(wrap.fullestMonth);
         return (
-          center: _cell(wrap.fullestMonth) +
-              const Offset(_cellSize / 2, _cellSize / 2),
-          size: _cellSize
+          center: cell.at + Offset(cell.size / 2, cell.size / 2),
+          size: cell.size
         );
       case YearScene.streak:
         return (center: const Offset(283, 523), size: 150);
@@ -628,10 +657,13 @@ class YearFilm extends StatelessWidget {
   }
 
   /// Complete from the very first frame, which is the video's thumbnail; the
-  /// little Drips then hop one after another, January to December.
+  /// little Drips then hop one after another, month by month.
   List<Widget> _year() {
     final name = firstName(displayName);
-    final biggest = wrap.biggestMonth;
+    final started = wrap.started;
+    final months = wrap.monthCount;
+    // One month has nothing to be bigger than.
+    final biggest = months > 1 ? wrap.biggestMonth : null;
     final trained = wrap.months.where((n) => n > 0).length;
     // The hours have their own page, when there are enough of them.
     final line = wrap.showsGymTime && wrap.sets > 0 && wrap.reps > 0
@@ -651,31 +683,36 @@ class YearFilm extends StatelessWidget {
           24,
           103,
           _fit(Text(
-              name == null
-                  ? 'your ${wrap.year}.'
-                  : 'this is your ${wrap.year}.',
+              '${name == null ? 'your' : 'this is your'} ${wrap.year}'
+              '${started == null ? '.' : ''}',
               style: filmBigStyle(39, AppColors.ink)))),
+      if (started != null)
+        _at(
+            24,
+            142,
+            _fit(Text('since ${DateFormat('MMMM').format(started)}.',
+                style: filmBigStyle(39, AppColors.ink)))),
       _at(
           24,
-          150,
+          started == null ? 150 : 189,
           _figure(_number.format(wrap.workouts),
               wrap.workouts == 1 ? 'workout' : 'workouts',
               size: 52, unitSize: 24, gap: 8, color: _deep)),
       if (biggest != null)
         Positioned(
-            left: _cell(biggest).dx - 3,
-            top: _cell(biggest).dy - 2,
-            child: filmCircle(83, _lime)),
-      for (var month = 0; month < 12; month++) ...[
+            left: _cell(biggest).at.dx - 3,
+            top: _cell(biggest).at.dy - 2,
+            child: filmCircle(_cell(biggest).size + 5, _lime)),
+      for (var month = wrap.firstMonth; month < 12; month++) ...[
         if (month != wrap.fullestMonth)
           Positioned(
-              left: _cell(month).dx,
-              top: _cell(month).dy,
+              left: _cell(month).at.dx,
+              top: _cell(month).at.dy,
               child: ExcludeSemantics(child: _month(month))),
         Positioned(
-          left: _cell(month).dx,
-          top: _cell(month).dy + 76,
-          width: _cellSize,
+          left: _cell(month).at.dx,
+          top: _cell(month).at.dy + _cell(month).size - 2,
+          width: _cell(month).size,
           child: Text.rich(
               TextSpan(children: [
                 TextSpan(
@@ -697,7 +734,11 @@ class YearFilm extends StatelessWidget {
           _pill(
               biggest != null
                   ? '${DateFormat('MMMM').format(DateTime(wrap.year, biggest + 1))} was your biggest'
-                  : 'You trained in $trained of 12 months',
+                  : started != null && months == 1
+                      ? 'It all began on ${DateFormat('MMMM d').format(started)}'
+                      : trained == months
+                          ? 'You trained in every month'
+                          : 'You trained in $trained of $months months',
               _lime)),
       if (line != null) _at(24, 594, _fit(_text(line))),
     ];
@@ -705,15 +746,15 @@ class YearFilm extends StatelessWidget {
 
   Widget _month(int month) {
     if (wrap.months[month] == 0) {
-      return const DripFill(
-          size: _cellSize, level: 0, pose: YearlyWrapCard.dozing);
+      return DripFill(
+          size: _cell(month).size, level: 0, pose: YearlyWrapCard.dozing);
     }
     // A slow wave across the year.
     final since = t - .5 - month * .24;
     final hop = since <= 0 || since >= 1 ? 0.0 : math.sin(since * math.pi);
     final side = month.isEven ? 1 : -1;
     return DripFill(
-        size: _cellSize,
+        size: _cell(month).size,
         level: wrap.monthLevel(month),
         t: t + month * 1.7,
         slosh: 1 + hop,
@@ -751,7 +792,9 @@ class YearFilm extends StatelessWidget {
               s,
               2.6,
               _text(every
-                  ? 'weeks in a row. Not one missed.'
+                  ? wrap.started == null
+                      ? 'weeks in a row. Not one missed.'
+                      : 'weeks in a row, since day one.'
                   : 'weeks in a row. Your longest run.'))),
     ];
   }
@@ -1709,15 +1752,33 @@ class _Circles extends CustomPainter {
   bool shouldRepaint(_Circles old) => old.t != t || old.circles != circles;
 }
 
-/// A flame for each week of the year, together shaped like one big flame.
+/// A flame for each week, together shaped like one big flame.
 /// The [lit] weeks catch from the bottom up; the rest stay pale.
 class _Flames extends CustomPainter {
   final int weeks, lit;
   final double p;
   const _Flames({required this.weeks, required this.lit, required this.p});
 
-  static const _rows = [1, 2, 3, 3, 4, 5, 6, 7, 7, 6, 5, 4];
+  static const _shape = [1, 2, 3, 3, 4, 5, 6, 7, 7, 6, 5, 4];
   static const _shift = [-14.0, -8.0, 0.0, 8.0, 10.0, 6.0, 2.0];
+
+  /// How many flames go in each row: the whole shape for a year's weeks, and
+  /// a smaller one like it for fewer.
+  static List<int> _rowsFor(int weeks) {
+    for (var height = 2; height < _shape.length; height++) {
+      final rows = [
+        for (var i = 0; i < height; i++)
+          math.max(
+              1,
+              (_shape[(i + .5) * _shape.length ~/ height] *
+                      height /
+                      _shape.length)
+                  .round())
+      ];
+      if (rows.fold(0, (a, b) => a + b) >= weeks) return rows;
+    }
+    return _shape;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1743,19 +1804,29 @@ class _Flames extends CustomPainter {
     final unlit = flame(Paint()..color = const Color(0xFFF3CFCB));
     final half = Offset(burning.width / 2, burning.height / 2);
 
-    // 52-week years leave one off the bottom row.
-    var spare = _rows.fold(0, (a, b) => a + b) - weeks;
+    final rows = _rowsFor(weeks);
+    // A smaller shape is drawn bigger, around the same middle.
+    const middle = Offset(176, 162.25);
+    final grow = math.min(2.2, _shape.length / rows.length);
+    canvas.save();
+    canvas.translate(middle.dx, middle.dy);
+    canvas.scale(grow);
+    canvas.translate(-middle.dx, -middle.dy);
+    // Whatever the shape has too many, 52-week years included, comes off the
+    // bottom.
+    var spare = rows.fold(0, (a, b) => a + b) - weeks;
     var n = 0;
-    for (var row = _rows.length - 1; row >= 0; row--) {
-      final take = math.min(math.max(0, spare), _rows[row]);
+    for (var row = rows.length - 1; row >= 0; row--) {
+      final take = math.min(math.max(0, spare), rows[row]);
       spare -= take;
-      final count = _rows[row] - take;
+      final count = rows[row] - take;
+      final lean = row * _shape.length ~/ rows.length;
       for (var k = 0; k < count; k++) {
         final at = Offset(
             176 +
-                (row < _shift.length ? _shift[row] : 0) +
+                (lean < _shift.length ? _shift[lean] / grow : 0) +
                 (k - (count - 1) / 2) * 30,
-            22 + row * 25.5);
+            middle.dy + (row - (rows.length - 1) / 2) * 25.5);
         final glow = n < lit ? (p * (lit + 3) - n).clamp(0.0, 3.0) / 3 : 0.0;
         n++;
         if (glow < 1) unlit.paint(canvas, at - half);
@@ -1768,6 +1839,7 @@ class _Flames extends CustomPainter {
         canvas.restore();
       }
     }
+    canvas.restore();
     burning.dispose();
     unlit.dispose();
   }
@@ -1785,15 +1857,30 @@ class _Road extends CustomPainter {
   final double p;
   const _Road(this.weeks, this.from, this.run, this.p);
 
-  static const _columns = 9;
+  // Fewer weeks make a shorter, wider road.
+  int get _columns => weeks.length > 35
+      ? 9
+      : weeks.length > 20
+          ? 7
+          : 5;
+  double get _scale => switch (_columns) { 9 => 1, 7 => 1.2, _ => 1.5 };
 
-  static Offset _spot(int week) {
+  Offset _spot(int week) {
     final row = week ~/ _columns, k = week % _columns;
+    final side = 12 + 36 * _scale, high = 44 * _scale;
+    // In the middle of the space a full year takes.
+    final top = weeks.length > 45
+        ? 24.0
+        : 134 - (weeks.length - 1) ~/ _columns * high / 2;
     return Offset(
-        48 + (row.isEven ? k : _columns - 1 - k) * 33.0, 24 + row * 44.0);
+        side +
+            (row.isEven ? k : _columns - 1 - k) *
+                (360 - 2 * side) /
+                (_columns - 1),
+        top + row * high);
   }
 
-  static Path _way(int from, int to) {
+  Path _way(int from, int to) {
     final path = Path()..moveTo(_spot(from).dx, _spot(from).dy);
     for (var i = from + 1; i <= to; i++) {
       final next = _spot(i);
@@ -1801,7 +1888,7 @@ class _Road extends CustomPainter {
         path.lineTo(next.dx, next.dy);
       } else {
         path.arcToPoint(next,
-            radius: const Radius.circular(22),
+            radius: Radius.circular(22 * _scale),
             clockwise: (i ~/ _columns).isOdd);
       }
     }
@@ -1812,7 +1899,7 @@ class _Road extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     Paint band(Color color) => Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 32
+      ..strokeWidth = 32 * _scale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..color = color;
@@ -1837,8 +1924,8 @@ class _Road extends CustomPainter {
             band(const Color(0xFFFFD9D4)));
       }
     }
-    final lit = flame(25, const Color(0xFFFFA58F));
-    final hot = flame(30, AppColors.coral);
+    final lit = flame(25 * _scale, const Color(0xFFFFA58F));
+    final hot = flame(30 * _scale, AppColors.coral);
     final started = weeks.indexOf(true);
     for (final (i, trained) in weeks.indexed) {
       final show = ((head - i) / 3).clamp(0.0, 1.0);
@@ -1848,7 +1935,7 @@ class _Road extends CustomPainter {
         // Before the first workout there was nothing to take a break from.
         canvas.drawCircle(
             at,
-            (i < started ? 3 : 6) * show,
+            (i < started ? 3 : 6) * _scale * show,
             Paint()
               ..color =
                   AppColors.lavender.withValues(alpha: i < started ? .4 : 1));

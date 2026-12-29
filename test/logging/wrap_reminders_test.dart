@@ -24,18 +24,18 @@ void main() {
       WrapReminders.plan(
           now: now, trained: trained.contains, opened: opened.contains);
 
-  test('reminders go out the 1st to 4th, morning and evening', () {
-    final reminders = plan(DateTime(2026, 11, 1, 8), trained: {october});
-    expect(reminders, hasLength(8));
+  test('reminders go out from the 28th to the 6th, five at most', () {
+    final reminders = plan(DateTime(2026, 10, 28, 8), trained: {october});
     expect(reminders.map((r) => r.at), [
-      for (var day = 1; day <= 4; day++) ...[
-        DateTime(2026, 11, day, 10),
-        DateTime(2026, 11, day, 18, 30),
-      ]
+      DateTime(2026, 10, 28, 10),
+      DateTime(2026, 10, 28, 18, 30),
+      DateTime(2026, 11, 1, 10),
+      DateTime(2026, 11, 4, 18, 30),
+      DateTime(2026, 11, 6, 18, 30),
     ]);
     expect(reminders.first.title, 'Your October wrap is ready 🎬');
     expect(reminders.last.title, 'Last chance: your October wrap 🎬');
-    expect(reminders.map((r) => r.id).toSet(), hasLength(8),
+    expect(reminders.map((r) => r.id).toSet(), hasLength(5),
         reason: 'each has its own ID');
     expect(reminders.first.payload, 'wrap:2026-10');
     expect(WrapReminder.monthOf('wrap:2026-10'), october);
@@ -43,26 +43,36 @@ void main() {
   });
 
   test('only the ones still to come, and none once it has been watched', () {
-    final later = plan(DateTime(2026, 11, 2, 12), trained: {october});
-    expect(later.first.at, DateTime(2026, 11, 2, 18, 30));
-    expect(later, hasLength(5));
-    expect(
-        plan(DateTime(2026, 11, 2, 12), trained: {october}, opened: {october}),
-        isEmpty);
-    expect(plan(DateTime(2026, 11, 2, 12)), isEmpty,
-        reason: 'no workouts in October, no wrap');
+    final now = DateTime(2026, 11, 2, 12);
+    final later = plan(now, trained: {october});
+    expect(later.map((r) => r.at),
+        [DateTime(2026, 11, 4, 18, 30), DateTime(2026, 11, 6, 18, 30)]);
+    expect(plan(now, trained: {october}, opened: {october}), isEmpty);
+    expect(plan(now), isEmpty, reason: 'no workouts in October, no wrap');
   });
 
-  test('next month\'s reminders are set ahead, so they arrive unopened', () {
+  test('this month\'s reminders are set ahead, so they arrive unopened', () {
     final reminders = plan(DateTime(2026, 11, 20), trained: {november});
-    expect(reminders, hasLength(8));
-    expect(reminders.first.at, DateTime(2026, 12, 1, 10));
-    expect(reminders.first.title, 'Your November wrap is ready 🎬');
+    expect(reminders, hasLength(5));
+    expect(reminders.first.at, DateTime(2026, 11, 28, 10));
     // October's and November's never share an ID.
     final both = plan(DateTime(2026, 11, 1, 8), trained: {october, november});
-    expect(both, hasLength(16));
-    expect(both.map((r) => r.id).toSet(), hasLength(16));
+    expect(both, hasLength(8));
+    expect(both.map((r) => r.id).toSet(), hasLength(8));
     expect(WrapReminders.allIds, containsAll(both.map((r) => r.id)));
+  });
+
+  test('December\'s reminders are for the year, and open it', () {
+    final december = DateTime(2026, 12);
+    final reminders = plan(DateTime(2026, 12, 20), trained: {december});
+    expect(reminders.first.at, DateTime(2026, 12, 28, 10));
+    expect(reminders.first.title, 'Your 2026 wrap is ready 🎬');
+    expect(reminders.last.at, DateTime(2027, 1, 6, 18, 30));
+    expect(reminders.last.body, contains('Watch your year'));
+    final navigation = TabNavigationNotifier()
+      ..openWrap(WrapReminder.monthOf(reminders.first.payload)!);
+    expect(navigation.pendingWrap, isNull);
+    expect(navigation.takePendingYear(), 2026);
   });
 
   test('a watched wrap is remembered per account and month', () async {
@@ -91,11 +101,11 @@ void main() {
     return navigation;
   }
 
-  testWidgets('Home leads with last month\'s wrap on the 1st to 4th',
+  testWidgets('Home leads with the month\'s wrap from the 28th to the 6th',
       (tester) async {
     final workouts = History([lift('Push', DateTime(2026, 10, 10, 7))]);
     final navigation =
-        await pumpHome(tester, DateTime(2026, 11, 4, 20), workouts);
+        await pumpHome(tester, DateTime(2026, 11, 6, 20), workouts);
     expect(find.text('Your October wrap is ready'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-wrap-card')));
     await tester.pump();
@@ -104,9 +114,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('no card after the 4th, or without workouts last month',
+  testWidgets('no card outside those days, or without workouts that month',
       (tester) async {
-    await pumpHome(tester, DateTime(2026, 11, 5, 8),
+    await pumpHome(tester, DateTime(2026, 10, 28, 8),
+        History([lift('Push', DateTime(2026, 10, 10, 7))]));
+    expect(find.byKey(const ValueKey('home-wrap-card')), findsOneWidget);
+    await pumpHome(tester, DateTime(2026, 10, 27, 8),
+        History([lift('Push', DateTime(2026, 10, 10, 7))]));
+    expect(find.byKey(const ValueKey('home-wrap-card')), findsNothing);
+    await pumpHome(tester, DateTime(2026, 11, 7, 8),
         History([lift('Push', DateTime(2026, 10, 10, 7))]));
     expect(find.byKey(const ValueKey('home-wrap-card')), findsNothing);
     await pumpHome(tester, DateTime(2026, 11, 2, 8),

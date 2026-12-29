@@ -404,6 +404,7 @@ class _StatsScreenState extends State<StatsScreen> {
     try {
       final wrap = await load();
       if (!mounted || wrap.isEmpty) return;
+      markWrapWatched(context, DateTime(wrap.year, DateTime.december));
       await showYearFilm(context, wrap,
           weightUnit: settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
           miles: settings.distanceUnit == DistanceUnit.miles);
@@ -449,7 +450,7 @@ class _StatsScreenState extends State<StatsScreen> {
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600)),
                               const SizedBox(height: 2),
-                              const Text('Watch your whole year in one film',
+                              const Text('Watch your year in one film',
                                   style: TextStyle(
                                       color: AppColors.ink, fontSize: 13)),
                             ])),
@@ -848,8 +849,11 @@ class _StatsScreenState extends State<StatsScreen> {
                 1
             : now.day)
         : data.dailyWorkouts.length;
-    // A month's wrap opens once it's over; past months keep theirs.
-    final wrap = _year || !MonthlyWrap.isReady(_month, now)
+    // Featured on its own month from the 28th, then on the next to the 6th.
+    final featuredMonth =
+        !_year && current ? MonthlyWrap.featuredMonth(now) : null;
+    // Past months keep their wraps; this month's is the featured one.
+    final wrap = _year || current || !MonthlyWrap.isReady(_month, now)
         ? null
         : MonthlyWrap.from(
             month: _month,
@@ -859,16 +863,14 @@ class _StatsScreenState extends State<StatsScreen> {
             now: now,
             catalog: catalog,
             health: health);
-    // On the 1st to 3rd, last month's wrap is featured on this month.
-    final featuredMonth =
-        !_year && current ? MonthlyWrap.featuredMonth(now) : null;
     Future<MonthlyWrap> featuredWrap(DateTime month) async {
       final next = DateTime(month.year, month.month + 1);
       HealthSummary? monthHealth;
       if (useHealth) {
         try {
           monthHealth = await (widget.healthReader ??
-                  AppleHealthService.instance.readActivity)(uid, month, next)
+                      AppleHealthService.instance.readActivity)(
+                  uid, month, next.isAfter(cap) ? cap : next)
               .timeout(const Duration(seconds: 8));
         } catch (_) {}
       }
@@ -885,16 +887,18 @@ class _StatsScreenState extends State<StatsScreen> {
           health: monthHealth);
     }
 
-    // A year's wrap opens once it's over: from its own year, and featured all
-    // through January.
+    // The year's wrap is December's: featured on the same days, and kept on
+    // its year and its December.
     Future<YearlyWrap> yearWrap(int year) async {
-      final from = DateTime(year), to = DateTime(year + 1);
+      final from = YearlyWrap.startedIn(year, history, now) ?? DateTime(year);
+      final next = DateTime(year + 1);
       var watch = const <String, int>{};
       HealthSummary? summary;
       if (useHealth) {
         try {
           summary = await (widget.healthReader ??
-                  AppleHealthService.instance.readActivity)(uid, from, to)
+                      AppleHealthService.instance.readActivity)(
+                  uid, from, next.isAfter(cap) ? cap : next)
               .timeout(const Duration(seconds: 15));
           watch = {
             if (summary != null)
@@ -921,7 +925,8 @@ class _StatsScreenState extends State<StatsScreen> {
             .workouts >
         0;
     final featuredYear = current ? YearlyWrap.featuredYear(now) : null;
-    final yearToShow = _year && YearlyWrap.isReady(_month.year, now)
+    final yearToShow = (_year || MonthlyWrap.isYears(_month)) &&
+            YearlyWrap.isReady(_month.year, now)
         ? _month.year
         : featuredYear;
     final hasYear = yearToShow != null && trainedIn(yearToShow);

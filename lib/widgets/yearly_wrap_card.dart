@@ -71,6 +71,34 @@ class YearlyWrapCard extends StatelessWidget {
   /// An untrained month is an empty, dozing Drip.
   static const dozing = DripPose(mood: .15, lids: .6);
 
+  /// The months' Drips on two shelves, or on one with bigger Drips when they
+  /// started in the second half of the year.
+  List<({double top, double size, double Function(int) left, List<int> months})>
+      get _shelves {
+    final months = [for (var m = wrap.firstMonth; m < 12; m++) m];
+    ({
+      double top,
+      double size,
+      double Function(int) left,
+      List<int> months
+    }) shelf(double top, double size, double step, List<int> months) => (
+          top: top,
+          size: size,
+          left: (i) => 180 + (i - (months.length - 1) / 2) * step - size / 2,
+          months: months
+        );
+    if (months.length > 6) {
+      final first = months.length - months.length ~/ 2;
+      final step = months.length == 12 ? 53.0 : 318 / first;
+      return [
+        shelf(292, 57, step, months.sublist(0, first)),
+        shelf(378, 57, step, months.sublist(first)),
+      ];
+    }
+    final step = 318 / months.length;
+    return [shelf(364, step.clamp(57, 112), step, months)];
+  }
+
   List<(String, String)> get _totals {
     final number = NumberFormat.decimalPattern();
     final minutes = ((wrap.totalSeconds ?? 0) / 60).round();
@@ -157,8 +185,12 @@ class YearlyWrapCard extends StatelessWidget {
                 Positioned(
                     left: 24,
                     top: 82,
-                    child: Text('You made\n${wrap.year}\ncount.',
-                        style: filmBigStyle(43, AppColors.ink))),
+                    child: Text(
+                        wrap.started == null
+                            ? 'You made\n${wrap.year}\ncount.'
+                            : 'You started\nsomething\nin ${wrap.year}.',
+                        style: filmBigStyle(
+                            wrap.started == null ? 43 : 35, AppColors.ink))),
                 if (showDrip)
                   Positioned(
                       left: dripCenter.dx - dripSize / 2,
@@ -168,38 +200,38 @@ class YearlyWrapCard extends StatelessWidget {
                           level: 1,
                           dumbbell: 1,
                           pose: dripPose)),
-                for (var row = 0; row < 2; row++) ...[
+                for (final shelf in _shelves) ...[
                   Positioned(
                       left: 18,
-                      top: 292 + row * 86,
+                      top: shelf.top,
                       child: Container(
                           width: 324,
                           height: 8,
                           decoration: BoxDecoration(
                               color: AppColors.lavender,
                               borderRadius: BorderRadius.circular(9)))),
-                  for (var i = 0; i < 6; i++) ...[
+                  for (final (i, month) in shelf.months.indexed) ...[
                     Positioned(
-                      left: 24 + i * 53,
-                      top: 239 + row * 86,
+                      left: shelf.left(i),
+                      top: shelf.top + 4 - shelf.size,
                       child: ExcludeSemantics(
                         child: DripFill(
-                            size: 57,
-                            level: wrap.monthLevel(row * 6 + i),
+                            size: shelf.size,
+                            level: wrap.monthLevel(month),
                             t: i * 1.3,
                             slosh: 1,
-                            pose: wrap.months[row * 6 + i] == 0
+                            pose: wrap.months[month] == 0
                                 ? dozing
-                                : row * 6 + i == wrap.biggestMonth
+                                : month == wrap.biggestMonth
                                     ? dripPose
                                     : DripPose.rest),
                       ),
                     ),
                     Positioned(
-                      left: 24 + i * 53,
-                      top: 304 + row * 86,
-                      width: 57,
-                      child: Text(monthNames[row * 6 + i],
+                      left: shelf.left(i),
+                      top: shelf.top + 12,
+                      width: shelf.size,
+                      child: Text(monthNames[month],
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                               fontSize: 11,
