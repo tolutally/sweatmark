@@ -178,3 +178,14 @@ What to Test: Open the app on a new day to see Drip say hello, then finish a wor
 - Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
 
 What to Test: Open your 2026 wrap from Home. Watch it to the end, then share it as a video and as a picture.
+
+## December 28, 2026 — One calm look for both wraps / 1.5.0 (24)
+
+- Contents: the yearly and monthly wraps share one style (soft blended backgrounds, lighter headlines, lavender, coral, lime and pink tints). The yearly wrap ends on a ring with a ray for each day trained, and its body page is an anatomical figure showing every trained area with its sets.
+- 440 Flutter tests passed on the same code (2d2bd90; the build commit de73294 only changes the build number). Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-24.xcarchive verified as 1.5.0 (24). Command-line upload succeeded on December 28, 2026.
+- Added to Family & Friends (external, 11 testers), testers notified; beta review approved at once. Status: Testing, expires in 90 days. Not added to Personal testing.
+- Still to confirm on a real phone: both wraps, a full year of Apple Health loading, making and sharing the video.
+- Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
+
+What to Test: Your 2026 wrap has a new look. Open it from Home, watch it to the end, then share it as a video and as a picture.
