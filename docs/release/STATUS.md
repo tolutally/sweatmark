@@ -166,3 +166,14 @@ What to Test: Meet the new Drip. Hit a new PR or finish your weekly goal to see 
 - Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
 
 What to Test: Open the app on a new day to see Drip say hello, then finish a workout to see what Drip says. Leave a workout alone for 30 minutes and open it again: Drip asks if you are still training. Try Keep going and Finish workout. Check that the new lavender buttons are easy to read everywhere.
+
+## December 28, 2026 — Monthly and yearly wraps with Drip / 1.5.0 (23)
+
+- Contents: the monthly wrap film with Drip (fills up with the month, reacts, shows real exercise clips); the new yearly wrap film, up to eleven pages, shared as a video or a picture. Wraps show from the 28th to the 6th, and the yearly one takes December's place. People who started partway through the year get a "since {month}" version. Wrap reminders: five at most per wrap, stopping once it is watched.
+- 436 Flutter tests passed on the committed state (0384f2e). Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-23.xcarchive verified as 1.5.0 (23). Command-line upload was refused again ("Failed to Use Accounts"); uploaded from Xcode Organizer on December 28, 2026 after signing in to the Apple account in Xcode again.
+- Apple processing completed. Added to Personal testing (internal, 1 tester) with a What to Test note on December 28, 2026. Apple did not ask about export compliance. Not added to Family & Friends.
+- Not yet checked on a real phone: both wraps, a full year of Apple Health loading, making and sharing the video.
+- Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
+
+What to Test: Open your 2026 wrap from Home. Watch it to the end, then share it as a video and as a picture.
