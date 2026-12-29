@@ -113,6 +113,32 @@ class StorageService {
         await _writeState(state, path);
       });
 
+  /// Saves [to] in place of [from] in one write, so a workout moved to
+  /// another time is never lost or kept twice.
+  Future<void> moveWorkout(WorkoutLog from, WorkoutLog to) =>
+      _withWorkouts((state, path) async {
+        final revision = (state['revision'] as int) + 1;
+        state['revision'] = revision;
+        state['deleted'] ??= <String, dynamic>{};
+        state['workouts'].remove(from.id);
+        state['deleted'][from.id] = true;
+        state['workouts'][to.id] = to.toJson();
+        state['deleted'].remove(to.id);
+        // The new copy syncs before the old one is removed from the cloud.
+        state['pending'].remove(from.id);
+        state['pending'][to.id] = {
+          'revision': revision,
+          'delete': false,
+          'workout': to.toJson()
+        };
+        state['pending'][from.id] = {
+          'revision': revision,
+          'delete': true,
+          'workout': from.toJson()
+        };
+        await _writeState(state, path);
+      });
+
   Future<List<WorkoutLog>> getWorkouts() => userId == null
       ? Future.value([])
       : _withWorkouts((state, _) async {

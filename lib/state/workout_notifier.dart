@@ -120,6 +120,30 @@ class WorkoutNotifier extends SessionNotifier {
   // Time spent paused that was later resumed.
   int _pausedSeconds = 0;
 
+  /// Coming back on another day after at least this long starts a new
+  /// session; a shorter break past midnight is still the same one.
+  static const newSessionAfter = Duration(hours: 4);
+
+  // Last time a set or cardio was logged; null until the first one.
+  DateTime? _lastTrained;
+
+  /// Dates the workout by when it was trained, not when it was opened: by
+  /// the first thing logged, and again when an unfinished workout is picked
+  /// up on a later day.
+  void _markTrained() {
+    final workout = _currentWorkout;
+    if (workout == null) return;
+    final now = clock();
+    final last = _lastTrained;
+    _lastTrained = now;
+    if (last != null &&
+        (now.difference(last) < newSessionAfter ||
+            DateUtils.isSameDay(now, last))) {
+      return;
+    }
+    _currentWorkout = workout.at(now);
+  }
+
   /// Whether the clock stopped after [idleLimit] without activity.
   bool get isTimerPaused => _pausedAt != null;
 
@@ -129,6 +153,7 @@ class WorkoutNotifier extends SessionNotifier {
 
   void _clearPause() {
     _lastActivity = null;
+    _lastTrained = null;
     _pausedAt = null;
     _pausedSeconds = 0;
     _cardioRunning.clear();
@@ -293,6 +318,7 @@ class WorkoutNotifier extends SessionNotifier {
       'startTime': _startTime?.toIso8601String(),
       'elapsedSeconds': _elapsedSeconds,
       'lastActivity': _lastActivity?.toIso8601String(),
+      'lastTrained': _lastTrained?.toIso8601String(),
       'pausedAt': _pausedAt?.toIso8601String(),
       'pausedSeconds': _pausedSeconds,
       'cardioRunning': _cardioRunning
@@ -390,6 +416,13 @@ class WorkoutNotifier extends SessionNotifier {
       exercises: exercises,
       superSets: superSets,
     );
+    _lastTrained = DateTime.tryParse(draftData['lastTrained'] as String? ?? '');
+    // Drafts from before this was saved: the closest known time.
+    if (_lastTrained == null &&
+        exercises.any((e) =>
+            e.sets.any((set) => set.isCompleted && !set.isSuperSetRest))) {
+      _lastTrained = _lastActivity ?? _startTime ?? _currentWorkout!.timestamp;
+    }
 
     _isWorkoutActive = true;
     _timerStarted = false;
@@ -648,6 +681,7 @@ class WorkoutNotifier extends SessionNotifier {
   void startCardio(String exerciseId) {
     if (_cardioSet(exerciseId) == null || isCardioRunning(exerciseId)) return;
     _cardioRunning[exerciseId] = clock();
+    _markTrained();
     _touch();
     if (!_timerStarted) _startTimer();
     // Saved at once, so the stopwatch survives iOS closing the app.
@@ -663,6 +697,8 @@ class WorkoutNotifier extends SessionNotifier {
     _cardioRunning.remove(exerciseId);
     set.durationSeconds = ms ~/ 1000;
     _cardioCarryMs[exerciseId] = ms % 1000;
+    // The session belongs to the day its stopwatch started.
+    _lastTrained = clock();
     _settleCardio(set);
   }
 
@@ -679,10 +715,16 @@ class WorkoutNotifier extends SessionNotifier {
     final set = _cardioSet(exerciseId);
     if (set == null) return;
     final before = set.durationSeconds;
+    final logged = set.isCompleted;
     change(set);
     // A typed time replaces the stopwatch's fraction of a second.
     if (set.durationSeconds != before) _cardioCarryMs.remove(exerciseId);
     _settleCardio(set);
+    // Correcting a logged session is not training again.
+    if (!logged && set.isCompleted) {
+      _markTrained();
+      _persistPresentation();
+    }
   }
 
   void _settleCardio(WorkoutSet set) {
@@ -1000,6 +1042,7 @@ class WorkoutNotifier extends SessionNotifier {
     final before = {for (final r in activeRecords) r.key: r};
     final set = exercise.sets[setIndex];
     set.isCompleted = !set.isCompleted;
+    if (set.isCompleted) _markTrained();
     _touch();
     if (set.isCompleted && !_timerStarted) _startTimer();
     final celebrate = <PersonalRecord>[];
@@ -1373,6 +1416,33 @@ class WorkoutNotifier extends SessionNotifier {
     notifyListeners();
     await _syncService.syncWorkout(
         _storageService.userId, _workoutHistory[index]);
+  }
+
+  /// Moves a saved workout to the time it was really trained and returns the
+  /// moved copy. A time still to come becomes now.
+  Future<WorkoutLog> updateWorkoutDate(WorkoutLog workout, DateTime at) async {
+    final index = _workoutHistory.indexWhere((w) => w.id == workout.id);
+    if (index == -1) throw StateError('Workout is no longer saved');
+    final now = clock();
+    var to = at.isAfter(now) ? now : at;
+    final saved = _workoutHistory[index];
+    if (to.isAtSameMomentAs(saved.timestamp)) return saved;
+    // Workouts are stored by time, so two can't share one.
+    while (_workoutHistory
+        .any((w) => w.id != saved.id && w.id == saved.at(to).id)) {
+      to = to.subtract(const Duration(milliseconds: 1));
+    }
+    final moved = saved.at(to);
+    if (moved.id == saved.id) return saved;
+    await _syncService.moveWorkout(saved, moved);
+    if (isDisposed) return moved;
+    _workoutHistory = [
+      for (final w in _workoutHistory)
+        if (w.id != saved.id && w.id != moved.id) w,
+      moved,
+    ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    notifyListeners();
+    return moved;
   }
 
   /// Update workout notes for an existing workout

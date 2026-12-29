@@ -67,6 +67,13 @@ class _History extends Workouts {
   _History({this.active = false});
   final bool active;
   int repeats = 0;
+  final moves = <DateTime>[];
+  @override
+  Future<WorkoutLog> updateWorkoutDate(WorkoutLog workout, DateTime at) async {
+    moves.add(at);
+    return workout.at(at);
+  }
+
   @override
   bool get isWorkoutActive => active;
   @override
@@ -228,5 +235,57 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       tester.takeException();
     }
+  });
+
+  testWidgets('the date can be changed and the page follows', (tester) async {
+    final workouts = _History();
+    await _pump(tester, workouts);
+    await tester.tap(find.byTooltip('More workout options'));
+    await tester.pumpAndSettle();
+    const capture = String.fromEnvironment('CAPTURE_DATE');
+    if (capture.isNotEmpty) {
+      await expectLater(
+          find.byType(MaterialApp), matchesGoldenFile('$capture/options.png'));
+    }
+    await tester.tap(find.text('Change Date'));
+    await tester.pumpAndSettle();
+    if (capture.isNotEmpty) {
+      await expectLater(
+          find.byType(MaterialApp), matchesGoldenFile('$capture/day.png'));
+    }
+    await tester.tap(find.text('27'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('What time did you start?'), findsOneWidget);
+    if (capture.isNotEmpty) {
+      await expectLater(
+          find.byType(MaterialApp), matchesGoldenFile('$capture/time.png'));
+    }
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(workouts.moves, [DateTime(2026, 10, 27, 18, 15)]);
+    expect(find.text('Tue, Oct 27, 2026 · 6:15 PM'), findsOneWidget);
+    expect(find.text('Moved to Tue, Oct 27 · 6:15 PM'), findsOneWidget);
+    if (capture.isNotEmpty) {
+      await expectLater(
+          find.byType(MaterialApp), matchesGoldenFile('$capture/moved.png'));
+    }
+    // Back leaves the page rather than showing the old date.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('cancelling the date changes nothing', (tester) async {
+    final workouts = _History();
+    await _pump(tester, workouts);
+    await tester.tap(find.byTooltip('More workout options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change Date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(workouts.moves, isEmpty);
+    expect(find.text('Thu, Oct 29, 2026 · 6:15 PM'), findsOneWidget);
   });
 }

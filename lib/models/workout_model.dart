@@ -374,6 +374,17 @@ class WorkoutLog {
   // Keep backward compatibility
   String get id => timestamp.millisecondsSinceEpoch.toString();
 
+  /// The same workout at another time.
+  WorkoutLog at(DateTime timestamp) => WorkoutLog(
+        workoutName: workoutName,
+        timestamp: timestamp,
+        durationSeconds: durationSeconds,
+        exercises: exercises,
+        superSets: superSets,
+        notes: notes,
+        isTestData: isTestData,
+      );
+
   Map<String, dynamic> toJson() => {
         'workoutName': workoutName,
         'id': workoutName, // Keep for backward compatibility
