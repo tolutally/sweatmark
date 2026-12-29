@@ -335,24 +335,40 @@ class AppleHealthService {
 
       final cardioOnly =
           completed.every((exercise) => MonthlyStats.isCardio(exercise, null));
+      final times = workoutTimes(workout, DateTime.now());
+      await _health.configure();
       final ok = await _health.writeWorkoutData(
         activityType: cardioOnly
             ? HealthWorkoutActivityType.CROSS_TRAINING
             : HealthWorkoutActivityType.TRADITIONAL_STRENGTH_TRAINING,
-        start: workout.timestamp,
-        end: workout.timestamp.add(Duration(seconds: workout.durationSeconds)),
+        start: times.start,
+        end: times.end,
         totalDistance: _distanceMeters(completed),
         title: workout.workoutName,
         recordingMethod: RecordingMethod.manual,
       );
       if (ok) {
         // Keep the list short; only recent workouts can be finished again.
-        await prefs.setStringList(
-            _savedKey(uid), [...saved.reversed.take(199), workout.id]);
+        await prefs.setStringList(_savedKey(uid), [
+          ...saved.skip(saved.length > 199 ? saved.length - 199 : 0),
+          workout.id
+        ]);
       }
     } catch (error) {
       debugPrint('Apple Health save skipped: $error');
     }
+  }
+
+  /// When a workout ran, for Health. One picked up again on a later day
+  /// carries time from before, so it is moved back to end by [now].
+  @visibleForTesting
+  static ({DateTime start, DateTime end}) workoutTimes(
+      WorkoutLog workout, DateTime now) {
+    final length = Duration(seconds: workout.durationSeconds);
+    final end = workout.timestamp.add(length);
+    return end.isAfter(now)
+        ? (start: now.subtract(length), end: now)
+        : (start: workout.timestamp, end: end);
   }
 
   /// Total recorded distance with a known unit, or null when none is known.

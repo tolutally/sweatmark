@@ -88,6 +88,12 @@ class WorkoutNotifier extends SessionNotifier {
     }
   }
 
+  /// Copies a finished workout to Apple Health when it's on; replaceable in
+  /// tests.
+  @visibleForTesting
+  Future<void> Function(String? userId, WorkoutLog workout) copyToHealth =
+      AppleHealthService.instance.saveWorkout;
+
   DateTime? _reminderAt;
 
   /// Moves both reminders on from [activity] (the logging reminder after
@@ -1064,64 +1070,6 @@ class WorkoutNotifier extends SessionNotifier {
     if (celebrate.isNotEmpty) onPersonalRecords?.call(celebrate);
   }
 
-  Future<void> finishWorkout(String? userId) async {
-    if (_currentWorkout == null) return;
-
-    _elapsedSeconds = _calculateElapsedSeconds();
-    _timer?.cancel();
-    _timer = null;
-    _stopAutoSave();
-
-    // Update duration
-    final finishedWorkout = WorkoutLog(
-      workoutName: workoutName,
-      timestamp: _currentWorkout!.timestamp,
-      durationSeconds: _elapsedSeconds,
-      exercises: _currentWorkout!.exercises,
-      superSets: _currentWorkout!.superSets,
-      notes: _workoutNotes,
-      isTestData: false,
-    );
-
-    // Sync to cloud (with local fallback)
-    await _syncService.syncWorkout(userId, finishedWorkout);
-    if (isDisposed) return;
-
-    // Optional copy to Apple Health; never blocks or fails the save.
-    unawaited(AppleHealthService.instance.saveWorkout(userId, finishedWorkout));
-
-    // Reload history
-    await _loadWorkoutHistory();
-
-    if (isDisposed) return;
-
-    try {
-      // Show workout completion notification
-      final notificationService = NotificationService();
-      await notificationService.showWorkoutCompleteNotification(
-        workoutName: finishedWorkout.workoutName,
-        duration: Duration(seconds: _elapsedSeconds),
-        exerciseCount: finishedWorkout.exercises.length,
-      );
-    } catch (error) {
-      debugPrint('Workout saved; notification unavailable: $error');
-    }
-
-    // Delete draft workout if it exists
-    await deleteDraftWorkout();
-
-    _isWorkoutActive = false;
-    _currentWorkout = null;
-    _startTime = null;
-    _elapsedSeconds = 0;
-    _timerStarted = false;
-    _clearPause();
-    _workoutName = '';
-    _nameCustomized = false;
-    _workoutNotes = '';
-    notifyListeners();
-  }
-
   /// Finish and save a specific workout with provided data
   /// Used when workout data is passed from summary screen to avoid timing issues
   Future<void> finishWorkoutWithData(
@@ -1147,6 +1095,9 @@ class WorkoutNotifier extends SessionNotifier {
 
     // Sync to cloud (with local fallback)
     await _syncService.syncWorkout(userId, finishedWorkout);
+
+    // Optional copy to Apple Health; never blocks or fails the save.
+    unawaited(copyToHealth(userId, finishedWorkout));
     if (isDisposed) return;
 
     // Reload history

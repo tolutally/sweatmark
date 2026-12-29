@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sweatmark/models/exercise_model.dart';
 import 'package:sweatmark/models/workout_model.dart';
 import 'package:sweatmark/services/account_storage.dart';
+import 'package:sweatmark/services/apple_health_service.dart';
 import 'package:sweatmark/services/storage_service.dart';
 import 'package:sweatmark/services/sync_service.dart';
 import 'package:sweatmark/state/workout_notifier.dart';
@@ -150,6 +151,37 @@ void main() {
     n.stopCardio('run');
     n.updateCardio('run', (set) => set.durationSeconds = 1800);
     expect((await finish(n)).timestamp, opened);
+  });
+
+  test('finishing copies the saved workout to Apple Health once', () async {
+    final copies = <(String?, WorkoutLog)>[];
+    final n = await open();
+    n.copyToHealth = (uid, workout) async => copies.add((uid, workout));
+    n.startWorkout();
+    n.addExercise(press);
+    now = back;
+    n.toggleSetCompletion('press', 0);
+    expect(copies, isEmpty);
+    await n.finishWorkoutWithData(n.currentWorkout!, 2400, '', 'test');
+    expect(copies.single.$1, 'test');
+    final copy = copies.single.$2;
+    expect((copy.timestamp, copy.durationSeconds), (back, 2400));
+    expect(copy.id, (await storage.getWorkouts()).single.id);
+    n.dispose();
+  });
+
+  test('a Health copy never ends in the future', () {
+    final workout = WorkoutLog(
+        workoutName: 'Push',
+        timestamp: back,
+        durationSeconds: 3600,
+        exercises: []);
+    final later = back.add(const Duration(hours: 2));
+    expect(AppleHealthService.workoutTimes(workout, later),
+        (start: back, end: back.add(const Duration(hours: 1))));
+    final soon = back.add(const Duration(minutes: 5));
+    expect(AppleHealthService.workoutTimes(workout, soon),
+        (start: soon.subtract(const Duration(hours: 1)), end: soon));
   });
 
   group('changing the date of a saved workout', () {
