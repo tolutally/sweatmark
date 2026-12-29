@@ -8,6 +8,7 @@ import '../screens/monthly_wrap_screen.dart' show MonthlyWrapCard;
 import '../theme/app_theme.dart';
 import 'drip_fill.dart';
 import 'exercise_clip.dart';
+import 'film_kit.dart';
 import 'muscle_icon.dart';
 import 'wrap_figure.dart';
 
@@ -34,16 +35,12 @@ class WrapScene {
 }
 
 /// Which scenes play, in order, and for how long.
-class WrapFilmScript {
+class WrapFilmScript extends FilmTimeline {
   final List<WrapScene> scenes;
   const WrapFilmScript(this.scenes);
 
-  /// How long one scene melts into the next. Slow and soft on purpose:
-  /// quick cuts and pops read as flashing.
-  static const fade = 1.0;
-
-  /// A scene's own content waits this long, while the last one clears.
-  static const settle = .45;
+  static const fade = FilmTimeline.fade;
+  static const settle = FilmTimeline.settle;
 
   factory WrapFilmScript.of(MonthlyWrap wrap) => WrapFilmScript([
         const WrapScene(WrapSceneKind.intro, 3.6),
@@ -62,15 +59,8 @@ class WrapFilmScript {
         const WrapScene(WrapSceneKind.card, 4.0),
       ]);
 
-  double get seconds => scenes.fold(0.0, (sum, s) => sum + s.seconds);
-
-  /// When [index] starts, in seconds.
-  double startOf(int index) =>
-      scenes.take(index).fold(0.0, (sum, s) => sum + s.seconds);
-
-  /// From here on every frame is the same still card, so export can
-  /// repeat one frame instead of drawing each.
-  double get stillFrom => startOf(scenes.length - 1) + fade;
+  @override
+  List<double> get lengths => [for (final s in scenes) s.seconds];
 
   /// How long before a scene ends its droplet sets off, and its flight.
   static const pourBefore = 1.9;
@@ -109,19 +99,6 @@ class WrapFilmScript {
   double landsAt(int index) => scenes[index].kind == WrapSceneKind.record
       ? dumbbellFrom + dumbbellFall
       : scenes[index].seconds - pourBefore + flight;
-
-  /// The scene playing at [t] and how far into it, in seconds.
-  ({int index, double local}) at(double t) {
-    var start = 0.0;
-    for (var i = 0; i < scenes.length; i++) {
-      final end = start + scenes[i].seconds;
-      if (t < end || i == scenes.length - 1) {
-        return (index: i, local: (t - start).clamp(0.0, scenes[i].seconds));
-      }
-      start = end;
-    }
-    return (index: 0, local: 0);
-  }
 }
 
 /// One frame of a month's wrap film at [t] seconds, on a 360 × 640 canvas
@@ -191,7 +168,7 @@ class WrapFilm extends StatelessWidget {
     final isCard = scene.kind == WrapSceneKind.card;
 
     Widget ambient(WrapSceneKind kind) =>
-        CustomPaint(painter: _Ambient(t, accent(kind), kind.index));
+        CustomPaint(painter: FilmAmbient(t, accent(kind), kind.index));
     Widget content(WrapSceneKind kind, double local) => Padding(
           // Drip stands under the numbers, so they keep to the space above
           // and shrink a little when a scene is tall.
@@ -211,8 +188,9 @@ class WrapFilm extends StatelessWidget {
     // clear, then the new ones arrive. Nothing cuts, and the page is never
     // blank or bright in between.
     final previous = at.index > 0 ? script.scenes[at.index - 1] : null;
-    final p = fading ? _span(s, 0, WrapFilmScript.fade, Curves.easeInOut) : 1.0;
-    final clear = fading ? 1 - _span(s, 0, .55, Curves.easeInOut) : 0.0;
+    final p =
+        fading ? filmSpan(s, 0, WrapFilmScript.fade, Curves.easeInOut) : 1.0;
+    final clear = fading ? 1 - filmSpan(s, 0, .55, Curves.easeInOut) : 0.0;
     final frame = Stack(fit: StackFit.expand, children: [
       ColoredBox(
           color: previous == null
@@ -228,7 +206,7 @@ class WrapFilm extends StatelessWidget {
       if (isCard)
         Opacity(
             opacity: fading
-                ? _span(s, .3, WrapFilmScript.fade, Curves.easeInOut)
+                ? filmSpan(s, .3, WrapFilmScript.fade, Curves.easeInOut)
                 : 1,
             child: MonthlyWrapCard(
                 wrap: wrap,
@@ -242,13 +220,13 @@ class WrapFilm extends StatelessWidget {
         Opacity(
             opacity: previous == null
                 ? 1
-                : _span(s, WrapFilmScript.settle, 1.25, Curves.easeInOut),
+                : filmSpan(s, WrapFilmScript.settle, 1.25, Curves.easeInOut),
             child: content(scene.kind, s - WrapFilmScript.settle)),
       ],
     ]);
 
     // The logo rides on top, and hands over to the card's own branding.
-    final header = isCard ? 1 - _span(s, 0, WrapFilmScript.fade) : 1.0;
+    final header = isCard ? 1 - filmSpan(s, 0, WrapFilmScript.fade) : 1.0;
 
     return MediaQuery.withNoTextScaling(
       child: DefaultTextStyle(
@@ -369,16 +347,16 @@ class WrapFilm extends StatelessWidget {
     if (kind == WrapSceneKind.card) return DripPose.rest;
     final intro = kind == WrapSceneKind.intro;
     final end = scene.seconds;
-    final on = (intro ? 1.0 : _span(s, .7, 1.4, Curves.easeInOut)) *
-        (1 - _span(s, end - .5, end, Curves.easeInOut));
+    final on = (intro ? 1.0 : filmSpan(s, .7, 1.4, Curves.easeInOut)) *
+        (1 - filmSpan(s, end - .5, end, Curves.easeInOut));
     // Two sways to a beat; easy to follow, never jittery.
     final beat = math.sin(t * math.pi * 1.7);
     final bob = -.022 * beat.abs();
     double up(double v) => (v + 1) / 2;
 
     final aw = kind == _letdown
-        ? _span(s, _awFrom, _awFrom + .45, Curves.easeInOut) *
-            (1 - _span(s, _awTo, _awTo + .4, Curves.easeInOut))
+        ? filmSpan(s, _awFrom, _awFrom + .45, Curves.easeInOut) *
+            (1 - filmSpan(s, _awTo, _awTo + .4, Curves.easeInOut))
         : 0.0;
 
     final act = switch (kind) {
@@ -394,8 +372,8 @@ class WrapFilm extends StatelessWidget {
           dy: -.02 * math.sin(t * 7.4).abs()),
       // Arms go up with the plates.
       WrapSceneKind.volume => DripPose(
-          leftArm: .95 * _span(s, 1.0, 2.0) + .04 * math.sin(t * 9),
-          rightArm: .95 * _span(s, 1.0, 2.0) - .04 * math.sin(t * 9),
+          leftArm: .95 * filmSpan(s, 1.0, 2.0) + .04 * math.sin(t * 9),
+          rightArm: .95 * filmSpan(s, 1.0, 2.0) - .04 * math.sin(t * 9),
           lean: .025 * beat),
       WrapSceneKind.muscles => DripPose(
           leftArm: .8 + .2 * beat,
@@ -428,8 +406,8 @@ class WrapFilm extends StatelessWidget {
       final stop = big ? end - .45 : end - .35;
       final party = since <= 0
           ? 0.0
-          : _span(since, 0, .5, Curves.easeInOut) *
-              (1 - _span(s, stop - .6, stop, Curves.easeInOut));
+          : filmSpan(since, 0, .5, Curves.easeInOut) *
+              (1 - filmSpan(s, stop - .6, stop, Curves.easeInOut));
       final wave = .1 * math.sin(t * 8.5);
       pose = DripPose.lerp(
           pose,
@@ -482,7 +460,7 @@ class WrapFilm extends StatelessWidget {
     final from = index == 0 ? to : dripSpot(script.scenes[index - 1].kind);
     final move = index == 0
         ? 1.0
-        : _span(s, 0, WrapFilmScript.fade, Curves.easeInOutCubic);
+        : filmSpan(s, 0, WrapFilmScript.fade, Curves.easeInOutCubic);
     final size = from.size + (to.size - from.size) * move;
     // Everything comes to rest as Drip lands on the card.
     final life = isCard ? 1 - move : 1.0;
@@ -494,7 +472,7 @@ class WrapFilm extends StatelessWidget {
         ? 1.0
         : before +
             (script.levelAfter(index) - before) *
-                _span(s, lands, lands + WrapFilmScript.rise);
+                filmSpan(s, lands, lands + WrapFilmScript.rise);
     final since = s - lands;
     final settle = since < 0 ? 0.0 : math.exp(-since * 3.2);
     final bell = script.dumbbellScene;
@@ -502,7 +480,7 @@ class WrapFilm extends StatelessWidget {
     final dumbbell = index > bell
         ? 1.0
         : index == bell && s >= fallFrom
-            ? _span(s, fallFrom, lands, Curves.linear)
+            ? filmSpan(s, fallFrom, lands, Curves.linear)
             : null;
     final isBell = pours && index == bell;
 
@@ -530,7 +508,7 @@ class WrapFilm extends StatelessWidget {
     return [
       if (glow > 0)
         Positioned.fill(
-            child: CustomPaint(painter: _Glow(center, size * .75, glow))),
+            child: CustomPaint(painter: FilmGlow(center, size * .75, glow))),
       Positioned(
         left: corner.dx,
         top: corner.dy,
@@ -552,39 +530,12 @@ class WrapFilm extends StatelessWidget {
       if (pour > 0 && pour < 1)
         Positioned.fill(
             child: CustomPaint(
-                painter: _Droplet(_source(kind), tip, pour, accent(kind)))),
+                painter: FilmDroplet(_source(kind), tip, pour, accent(kind)))),
       if (since > 0 && since < .8)
         Positioned.fill(
             child: CustomPaint(
-                painter: _Splash(tip, since / .8, size * (big ? .5 : .32)))),
+                painter: FilmSplash(tip, since / .8, size * (big ? .5 : .32)))),
     ];
-  }
-
-  // 0 → 1 between [from] and [to] seconds.
-  static double _span(double s, double from, double to,
-      [Curve curve = Curves.easeOutCubic]) {
-    if (to <= from) return s >= to ? 1 : 0;
-    return curve.transform(((s - from) / (to - from)).clamp(0.0, 1.0));
-  }
-
-  /// Fades and slides [child] up into place from [at] seconds.
-  static Widget _rise(double s, double at, Widget child,
-      {double dy = 26, double over = .55}) {
-    final p = _span(s, at, at + over);
-    return Opacity(
-        opacity: p,
-        child:
-            Transform.translate(offset: Offset(0, dy * (1 - p)), child: child));
-  }
-
-  /// Grows gently into place while it fades in.
-  static Widget _pop(double s, double at, Widget child,
-      {double over = .5, Alignment alignment = Alignment.center}) {
-    final p = _span(s, at, at + over + .25);
-    return Opacity(
-        opacity: p,
-        child: Transform.scale(
-            scale: .88 + .12 * p, alignment: alignment, child: child));
   }
 
   /// How the month compares with the last one.
@@ -593,63 +544,6 @@ class WrapFilm extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(text,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)));
-
-  static Widget _label(String text) => Text(text.toUpperCase(),
-      style: const TextStyle(
-          fontSize: 12.5,
-          letterSpacing: 2.2,
-          fontWeight: FontWeight.w600,
-          color: _muted));
-
-  static TextStyle _bigStyle(double size, Color color) => TextStyle(
-      fontSize: size,
-      height: 1.0,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -size * .035,
-      color: color);
-
-  static Widget _big(String text,
-          {double size = 64, Color color = AppColors.ink, int lines = 1}) =>
-      Text(text,
-          maxLines: lines,
-          softWrap: lines > 1,
-          overflow: lines > 1 ? TextOverflow.ellipsis : TextOverflow.visible,
-          style: _bigStyle(size, color));
-
-  /// Letters rise one after another, from [at] seconds.
-  static Widget _kinetic(double s, double at, String text,
-      {double size = 64, Color color = AppColors.ink}) {
-    final letters = text.characters.toList();
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final (i, letter) in letters.indexed)
-          Builder(builder: (_) {
-            final p =
-                _span(s, at + i * .045, at + i * .045 + .5, Curves.easeOutBack);
-            return Opacity(
-              opacity: p.clamp(0.0, 1.0),
-              child: Transform.translate(
-                offset: Offset(0, size * .6 * (1 - p)),
-                child: Text(letter, style: _bigStyle(size, color)),
-              ),
-            );
-          }),
-      ]),
-    );
-  }
-
-  /// A number that counts up between [from] and [to] seconds.
-  static double _count(double s, double value, double from, double to) =>
-      value * _span(s, from, to, Curves.easeOutQuart);
-
-  static Widget _circle(double size, Color color, {Widget? child}) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: child);
 
   /// Complete from the very first frame, which is the video's thumbnail;
   /// only Drip and the moons move.
@@ -661,15 +555,15 @@ class WrapFilm extends StatelessWidget {
       Positioned(
         right: -70,
         top: 0,
-        child: _pop(
+        child: filmPop(
             s,
             0,
             SizedBox(
               width: 340,
               height: 340,
               child: Stack(alignment: Alignment.center, children: [
-                _circle(250, AppColors.paleLavender),
-                _circle(170, AppColors.lavender.withValues(alpha: .55)),
+                filmCircle(250, AppColors.paleLavender),
+                filmCircle(170, AppColors.lavender.withValues(alpha: .55)),
                 CustomPaint(
                     size: const Size(340, 340), painter: _Orbit(t * .22, 1)),
               ]),
@@ -681,7 +575,7 @@ class WrapFilm extends StatelessWidget {
         right: 0,
         bottom: 34,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _pop(
+          filmPop(
               s,
               .75,
               Container(
@@ -700,11 +594,11 @@ class WrapFilm extends StatelessWidget {
               ),
               alignment: Alignment.topRight),
           const SizedBox(height: 18),
-          _rise(s, .25, _label('Your month, wrapped')),
+          filmRise(s, .25, filmLabel('Your month, wrapped')),
           const SizedBox(height: 10),
-          _kinetic(s, .4, month, size: 74),
+          filmKinetic(s, .4, month, size: 74),
           const SizedBox(height: 16),
-          _rise(
+          filmRise(
               s,
               1.1,
               Row(children: [
@@ -720,9 +614,9 @@ class WrapFilm extends StatelessWidget {
                           color: AppColors.ink)),
                 ),
                 const SizedBox(width: 10),
-                _circle(34, AppColors.lime),
+                filmCircle(34, AppColors.lime),
                 const SizedBox(width: 6),
-                _circle(34, AppColors.coral),
+                filmCircle(34, AppColors.coral),
               ])),
         ]),
       ),
@@ -742,9 +636,9 @@ class WrapFilm extends StatelessWidget {
     Widget cell(int day) {
       final index = order.indexOf(day);
       final start = .5 + index * step;
-      final pop = index < 0 ? 0.0 : _span(s, start, start + .5);
+      final pop = index < 0 ? 0.0 : filmSpan(s, start, start + .5);
       final ripple =
-          index < 0 ? 0.0 : _span(s, start, start + .8, Curves.easeOut);
+          index < 0 ? 0.0 : filmSpan(s, start, start + .8, Curves.easeOut);
       return Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
@@ -781,35 +675,35 @@ class WrapFilm extends StatelessWidget {
           ]);
     }
 
-    final workouts = _count(s, wrap.workouts.toDouble(), .3, 2.0).round();
+    final workouts = filmCount(s, wrap.workouts.toDouble(), .3, 2.0).round();
     return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            _pop(
+            filmPop(
                 s,
                 .05,
-                _circle(118, AppColors.lime,
+                filmCircle(118, AppColors.lime,
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Padding(
                             padding: const EdgeInsets.all(14),
-                            child: _big('$workouts', size: 58))))),
+                            child: filmBig('$workouts', size: 58))))),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _rise(s, .15, _label('You showed up')),
+                    filmRise(s, .15, filmLabel('You showed up')),
                     const SizedBox(height: 8),
-                    _rise(
+                    filmRise(
                         s,
                         .3,
-                        _big(wrap.workouts == 1 ? 'workout' : 'workouts',
+                        filmBig(wrap.workouts == 1 ? 'workout' : 'workouts',
                             size: 30)),
                     const SizedBox(height: 6),
-                    _rise(
+                    filmRise(
                         s,
                         .45,
                         Text(
@@ -818,13 +712,13 @@ class WrapFilm extends StatelessWidget {
                                 const TextStyle(fontSize: 15, color: _muted))),
                     if (_workoutsLine case final line?) ...[
                       const SizedBox(height: 4),
-                      _rise(s, .8, _compare(line)),
+                      filmRise(s, .8, _compare(line)),
                     ],
                   ]),
             ),
           ]),
           const SizedBox(height: 26),
-          _rise(
+          filmRise(
               s,
               .2,
               GridView.count(
@@ -840,7 +734,7 @@ class WrapFilm extends StatelessWidget {
                   ])),
           if (wrap.longestStreak > 1) ...[
             const SizedBox(height: 22),
-            _pop(
+            filmPop(
                 s,
                 1.9,
                 Container(
@@ -849,7 +743,7 @@ class WrapFilm extends StatelessWidget {
                       color: AppColors.coral,
                       borderRadius: BorderRadius.circular(99)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    _circle(26, Colors.white,
+                    filmCircle(26, Colors.white,
                         child: const Icon(Icons.local_fire_department_rounded,
                             size: 17, color: AppColors.coral)),
                     const SizedBox(width: 8),
@@ -869,7 +763,7 @@ class WrapFilm extends StatelessWidget {
     final seconds = wrap.totalSeconds ?? 0;
     final hours = seconds / 3600;
     final inHours = hours >= 1;
-    final sweep = _span(s, .3, 1.7, Curves.easeOutQuart);
+    final sweep = filmSpan(s, .3, 1.7, Curves.easeOutQuart);
     final shown = (inHours ? hours : seconds / 60) * sweep;
     final value = inHours
         ? shown.toStringAsFixed(hours >= 10 ? 0 : 1)
@@ -878,16 +772,16 @@ class WrapFilm extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rise(s, .05, _label('Time training')),
+          filmRise(s, .05, filmLabel('Time training')),
           const SizedBox(height: 8),
-          _rise(s, .15, _big('On the clock.', size: 40)),
+          filmRise(s, .15, filmBig('On the clock.', size: 40)),
           if (_shareLine(wrap.timeChange) case final line?) ...[
             const SizedBox(height: 8),
-            _rise(s, .8, _compare(line)),
+            filmRise(s, .8, _compare(line)),
           ],
           const SizedBox(height: 26),
           Center(
-            child: _pop(
+            child: filmPop(
                 s,
                 .05,
                 SizedBox(
@@ -898,7 +792,7 @@ class WrapFilm extends StatelessWidget {
                     child: Center(
                         child:
                             Column(mainAxisSize: MainAxisSize.min, children: [
-                      _big(value, size: 66),
+                      filmBig(value, size: 66),
                       const SizedBox(height: 4),
                       Text(inHours ? 'hours' : 'minutes',
                           style: const TextStyle(fontSize: 17, color: _muted)),
@@ -925,22 +819,22 @@ class WrapFilm extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rise(s, .05, _label('You lifted')),
+          filmRise(s, .05, filmLabel('You lifted')),
           const SizedBox(height: 8),
           FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                _big(_number.format(_count(s, value, .3, 1.7).round()),
+                filmBig(_number.format(filmCount(s, value, .3, 1.7).round()),
                     size: 64, color: AppColors.coral),
                 const SizedBox(width: 8),
                 Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: _big(weightUnit, size: 26)),
+                    child: filmBig(weightUnit, size: 26)),
               ])),
           if (_shareLine(wrap.volumeChange) case final line?) ...[
             const SizedBox(height: 8),
-            _rise(s, .8, _compare(line)),
+            filmRise(s, .8, _compare(line)),
           ],
           const SizedBox(height: 26),
           Center(
@@ -951,14 +845,14 @@ class WrapFilm extends StatelessWidget {
                 angle: t * .35,
                 child: Stack(alignment: Alignment.center, children: [
                   for (final (i, (d, color)) in plates.indexed)
-                    _pop(s, .25 + i * .22, _circle(d, color), over: .45),
-                  _pop(s, 1.2, _circle(30, Colors.white), over: .4),
+                    filmPop(s, .25 + i * .22, filmCircle(d, color), over: .45),
+                  filmPop(s, 1.2, filmCircle(30, Colors.white), over: .4),
                 ]),
               ),
             ),
           ),
           const SizedBox(height: 22),
-          _rise(
+          filmRise(
               s,
               1.5,
               Center(
@@ -968,7 +862,7 @@ class WrapFilm extends StatelessWidget {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(99)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    _circle(28, AppColors.paleLavender,
+                    filmCircle(28, AppColors.paleLavender,
                         child: Icon(
                             cars >= 1
                                 ? Icons.directions_car_rounded
@@ -1006,9 +900,9 @@ class WrapFilm extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rise(s, .05, _label('Your go-to')),
+          filmRise(s, .05, filmLabel('Your go-to')),
           const SizedBox(height: 10),
-          _rise(s, .15, _big(top.name, size: 34, lines: 2), dy: 34),
+          filmRise(s, .15, filmBig(top.name, size: 34, lines: 2), dy: 34),
           const SizedBox(height: 18),
           Center(
             child: SizedBox(
@@ -1032,8 +926,8 @@ class WrapFilm extends StatelessWidget {
                                   width: 2)),
                         ),
                       ),
-                    _pop(s, .05, _circle(260, AppColors.lime), over: .6),
-                    _pop(
+                    filmPop(s, .05, filmCircle(260, AppColors.lime), over: .6),
+                    filmPop(
                         s,
                         .25,
                         clip == null
@@ -1060,10 +954,10 @@ class WrapFilm extends StatelessWidget {
                     Positioned(
                       right: 4,
                       top: 18,
-                      child: _pop(
+                      child: filmPop(
                           s,
                           .7,
-                          _circle(64, AppColors.ink,
+                          filmCircle(64, AppColors.ink,
                               child: Text('×${reps + 1}',
                                   style: const TextStyle(
                                       fontSize: 19,
@@ -1076,7 +970,7 @@ class WrapFilm extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Center(
-            child: _rise(
+            child: filmRise(
                 s,
                 1.0,
                 Container(
@@ -1100,7 +994,7 @@ class WrapFilm extends StatelessWidget {
     const lands = WrapFilmScript.dumbbellFrom +
         WrapFilmScript.dumbbellFall -
         WrapFilmScript.settle;
-    final burst = _span(s, lands, lands + 1.6, Curves.easeOut);
+    final burst = filmSpan(s, lands, lands + 1.6, Curves.easeOut);
     return Column(
         // From the top, so the rings stay centred on Drip.
         mainAxisAlignment: MainAxisAlignment.start,
@@ -1146,24 +1040,24 @@ class WrapFilm extends StatelessWidget {
                       Transform.translate(
                         offset: Offset(dx, dy) * (.6 + .4 * burst) +
                             Offset(0, 4 * math.sin(t * 2 + i)),
-                        child:
-                            _pop(s, .5 + i * .08, _circle(d, color), over: .4),
+                        child: filmPop(s, .5 + i * .08, filmCircle(d, color),
+                            over: .4),
                       ),
                   ]),
             ),
           ),
           const SizedBox(height: 14),
-          _rise(
+          filmRise(
               s,
               .55,
-              _big(
+              filmBig(
                   records.length == 1
                       ? 'New PR.'
                       : '${records.length} new PRs.',
                   size: 48)),
           const SizedBox(height: 16),
           for (final (i, record) in records.take(2).indexed) ...[
-            _rise(
+            filmRise(
                 s,
                 .9 + i * .2,
                 Container(
@@ -1172,7 +1066,7 @@ class WrapFilm extends StatelessWidget {
                       color: i == 0 ? AppColors.ink : AppColors.paleLavender,
                       borderRadius: BorderRadius.circular(99)),
                   child: Row(children: [
-                    _circle(34, i == 0 ? AppColors.lime : Colors.white,
+                    filmCircle(34, i == 0 ? AppColors.lime : Colors.white,
                         child: const Icon(Icons.arrow_upward_rounded,
                             size: 18, color: AppColors.ink)),
                     const SizedBox(width: 10),
@@ -1201,7 +1095,7 @@ class WrapFilm extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           if (records.length > 2)
-            _rise(
+            filmRise(
                 s,
                 1.4,
                 Text('+${records.length - 2} more',
@@ -1223,7 +1117,7 @@ class WrapFilm extends StatelessWidget {
     final distance = km == null ? null : (miles ? km / 1.609344 : km);
     final perDay = wrap.stepsPerDay;
     final steps = wrap.health?.steps ?? 0;
-    final up = _span(s, .5, 1.9, Curves.easeOutQuart);
+    final up = filmSpan(s, .5, 1.9, Curves.easeOutQuart);
     final clock =
         wrap.cardioSeconds >= 60 ? _clock(wrap.cardioSeconds, up) : null;
     final stats = [
@@ -1251,9 +1145,9 @@ class WrapFilm extends StatelessWidget {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            _pop(s, .05, _circle(206, AppColors.coral), over: .6),
+            filmPop(s, .05, filmCircle(206, AppColors.coral), over: .6),
             if (cardioClip case final clip?)
-              _pop(
+              filmPop(
                   s,
                   .25,
                   ClipOval(
@@ -1278,14 +1172,14 @@ class WrapFilm extends StatelessWidget {
                 child:
                     CustomPaint(size: const Size(166, 8), painter: _Track(t)),
               ),
-              _pop(
+              filmPop(
                   s, .25, WrapFigure(move: WrapMove.run, seconds: t, size: 146),
                   over: .5),
             ],
             if (wrap.topCardio case final top?)
               Positioned(
                 bottom: -8,
-                child: _rise(
+                child: filmRise(
                     s,
                     .8,
                     Container(
@@ -1308,22 +1202,22 @@ class WrapFilm extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rise(
-              s, .05, _label(clock == null ? 'On the move' : 'Cardio & steps')),
+          filmRise(s, .05,
+              filmLabel(clock == null ? 'On the move' : 'Cardio & steps')),
           const SizedBox(height: 8),
           if (perDay == null)
-            _rise(s, .15, _big('Heart rate up.', size: 40))
+            filmRise(s, .15, filmBig('Heart rate up.', size: 40))
           else ...[
-            _rise(
+            filmRise(
                 s,
                 .15,
                 FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: _big(_number.format((perDay * up).round()),
+                    child: filmBig(_number.format((perDay * up).round()),
                         size: 68, color: AppColors.coral))),
             const SizedBox(height: 4),
-            _rise(
+            filmRise(
                 s,
                 .3,
                 const Text('steps a day on average',
@@ -1337,7 +1231,7 @@ class WrapFilm extends StatelessWidget {
             for (final (i, (value, unit, icon, color)) in stats.indexed) ...[
               if (i > 0) const SizedBox(width: 8),
               Expanded(
-                child: _pop(
+                child: filmPop(
                     s,
                     .5 + i * .15,
                     Container(
@@ -1354,7 +1248,7 @@ class WrapFilm extends StatelessWidget {
                             FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
-                                child: _big(value, size: 23)),
+                                child: filmBig(value, size: 23)),
                             const SizedBox(height: 3),
                             Text(unit,
                                 style: const TextStyle(
@@ -1380,9 +1274,9 @@ class WrapFilm extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rise(s, .05, _label('Built this month')),
+          filmRise(s, .05, filmLabel('Built this month')),
           const SizedBox(height: 8),
-          _kinetic(s, .15, muscles.first, size: 50),
+          filmKinetic(s, .15, muscles.first, size: 50),
           const SizedBox(height: 26),
           SizedBox(
             width: 308,
@@ -1396,10 +1290,10 @@ class WrapFilm extends StatelessWidget {
                   return Positioned(
                     left: offset.dx + float.dx,
                     top: offset.dy + float.dy,
-                    child: _pop(
+                    child: filmPop(
                         s,
                         .45 + i * .25,
-                        _circle(d, color,
+                        filmCircle(d, color,
                             child: Padding(
                               padding: EdgeInsets.all(d * .14),
                               child: Column(
@@ -1424,148 +1318,6 @@ class WrapFilm extends StatelessWidget {
           ),
         ]);
   }
-}
-
-/// A droplet flying from a scene's number into Drip, turning from the
-/// scene's colour to lavender on the way.
-class _Droplet extends CustomPainter {
-  final Offset from, to;
-  final double p;
-  final Color color;
-  const _Droplet(this.from, this.to, this.p, this.color);
-
-  /// The scene's colour, then a quick turn to lavender by way of a paler
-  /// one: lime blended straight to lavender goes grey.
-  Color _tint(double e) => e < .55
-      ? Color.lerp(
-          color, AppColors.paleLavender, ((e - .4) / .15).clamp(0.0, 1.0))!
-      : Color.lerp(AppColors.paleLavender, AppColors.lavender,
-          ((e - .55) / .15).clamp(0.0, 1.0))!;
-
-  Offset _at(double p) {
-    // Up and over, so it drops into the tip from above.
-    final over = Offset(to.dx, math.min(from.dy, to.dy) - 90);
-    final q = 1 - p;
-    return from * (q * q) + over * (2 * q * p) + to * (p * p);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final e = Curves.easeIn.transform(p);
-    final at = _at(e);
-    final ahead = _at(math.min(1, e + .02)) - _at(math.max(0, e - .02));
-    final r = 11 * Curves.easeOutBack.transform((p * 4).clamp(0.0, 1.0));
-    canvas.save();
-    canvas.translate(at.dx, at.dy);
-    canvas.rotate(math.atan2(ahead.dy, ahead.dx) - math.pi / 2);
-    final path = Path()
-      ..moveTo(0, -r * 2.1)
-      ..cubicTo(r * .5, -r * 1.1, r, -r * .6, r, 0)
-      ..arcToPoint(Offset(-r, 0), radius: Radius.circular(r))
-      ..cubicTo(-r, -r * .6, -r * .5, -r * 1.1, 0, -r * 2.1)
-      ..close();
-    canvas.drawPath(path, Paint()..color = _tint(e));
-    canvas.drawCircle(Offset(-r * .35, r * .05), r * .22,
-        Paint()..color = Colors.white.withValues(alpha: .8));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Droplet old) => old.p != p || old.to != to;
-}
-
-/// Beads thrown up where something lands in the water.
-class _Splash extends CustomPainter {
-  final Offset at;
-  final double p, reach;
-  const _Splash(this.at, this.p, this.reach);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const colors = [AppColors.lavender, AppColors.lime, AppColors.lavender];
-    for (var i = 0; i < 9; i++) {
-      final a = -math.pi / 2 + (i - 4) * .3;
-      final far = reach * (.7 + .3 * ((i * 5) % 3) / 2);
-      final out = Curves.easeOut.transform(p);
-      final pos = at +
-          Offset(math.cos(a) * far * out,
-              math.sin(a) * far * out + reach * .9 * p * p);
-      canvas.drawCircle(pos, reach * .06 * (1 - p) + 1,
-          Paint()..color = colors[i % 3].withValues(alpha: 1 - p));
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Splash old) => old.p != p || old.at != at;
-}
-
-/// A soft light behind Drip for the PR and the last drop.
-class _Glow extends CustomPainter {
-  final Offset center;
-  final double radius, strength;
-  const _Glow(this.center, this.radius, this.strength);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = RadialGradient(colors: [
-            AppColors.lavender.withValues(alpha: .55 * strength),
-            AppColors.lavender.withValues(alpha: 0),
-          ]).createShader(rect));
-  }
-
-  @override
-  bool shouldRepaint(_Glow old) =>
-      old.strength != strength || old.center != center;
-}
-
-/// Soft drifting circles and a thin rotating orbit behind each scene.
-class _Ambient extends CustomPainter {
-  final double t;
-  final Color accent;
-  final int seed;
-  const _Ambient(this.t, this.accent, this.seed);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = math.Random(seed * 7 + 3);
-    for (var i = 0; i < 3; i++) {
-      final base =
-          Offset(r.nextDouble() * size.width, r.nextDouble() * size.height);
-      final radius = 60 + r.nextDouble() * 110;
-      final drift = Offset(
-          18 * math.sin(t * .5 + i * 2.1), 22 * math.cos(t * .4 + i * 1.3));
-      canvas.drawCircle(
-          base + drift,
-          radius,
-          Paint()
-            ..color = (i == 0 ? accent : AppColors.lavender)
-                .withValues(alpha: i == 0 ? .16 : .1));
-    }
-    // A faint orbit with travelling dots.
-    final center = Offset(size.width * (seed.isEven ? .15 : .88),
-        size.height * (seed.isEven ? .88 : .12));
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = AppColors.ink.withValues(alpha: .07);
-    canvas.drawCircle(center, 120, ring);
-    canvas.drawCircle(center, 170, ring);
-    final a = t * .9 + seed;
-    canvas.drawCircle(center + Offset(math.cos(a), math.sin(a)) * 120, 6,
-        Paint()..color = accent.withValues(alpha: .8));
-    canvas.drawCircle(
-        center + Offset(math.cos(-a * .7), math.sin(-a * .7)) * 170,
-        4,
-        Paint()..color = AppColors.ink.withValues(alpha: .25));
-  }
-
-  @override
-  bool shouldRepaint(_Ambient old) =>
-      old.t != t || old.accent != accent || old.seed != seed;
 }
 
 /// Three coloured moons on orbits round the intro's sun.

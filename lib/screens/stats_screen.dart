@@ -6,6 +6,7 @@ import '../models/exercise_model.dart';
 import '../models/health_activity.dart';
 import '../models/monthly_stats.dart';
 import '../models/monthly_wrap.dart';
+import '../models/yearly_wrap.dart';
 import '../models/user_settings.dart';
 import '../services/apple_health_service.dart';
 import '../services/pr_service.dart';
@@ -19,7 +20,10 @@ import '../widgets/drip_empty.dart';
 import '../widgets/personal_records.dart';
 import 'exercise_progress_screen.dart';
 import 'wrap_film_screen.dart';
+import 'year_film_screen.dart';
+import '../widgets/drip_fill.dart';
 import '../widgets/wrap_launcher.dart';
+import '../widgets/yearly_wrap_card.dart';
 import '../state/navigation/tab_navigation_notifier.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -388,6 +392,76 @@ class _StatsScreenState extends State<StatsScreen> {
                           size: 20, color: Colors.white70)
                     ])))));
   }
+
+  bool _openingYear = false;
+
+  /// Opens a year's wrap once [load] has its numbers; a second tap while it
+  /// loads does nothing.
+  Future<void> _openYear(
+      Future<YearlyWrap> Function() load, UserSettings settings) async {
+    if (_openingYear) return;
+    setState(() => _openingYear = true);
+    try {
+      final wrap = await load();
+      if (!mounted || wrap.isEmpty) return;
+      await showYearFilm(context, wrap,
+          weightUnit: settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
+          miles: settings.distanceUnit == DistanceUnit.miles);
+    } finally {
+      if (mounted) setState(() => _openingYear = false);
+    }
+  }
+
+  Widget _yearWrapButton(
+          int year, Future<YearlyWrap> Function() load, UserSettings settings,
+          {bool featured = false}) =>
+      Material(
+          key: const ValueKey('stats-year-wrap'),
+          color: AppColors.lavender,
+          borderRadius: BorderRadius.circular(25),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+              onTap: () => _openYear(load, settings),
+              child: Semantics(
+                  button: true,
+                  child: Padding(
+                      padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+                      child: Row(children: [
+                        const SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: ExcludeSemantics(
+                                child: DripFill(
+                                    size: 40,
+                                    level: 1,
+                                    pose: YearlyWrapCard.dripPose))),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(
+                                  featured
+                                      ? 'Your $year wrap is ready'
+                                      : 'Your $year wrap',
+                                  style: const TextStyle(
+                                      color: AppColors.ink,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              const Text('Watch your whole year in one film',
+                                  style: TextStyle(
+                                      color: AppColors.ink, fontSize: 13)),
+                            ])),
+                        SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: _openingYear
+                                ? const CircularProgressIndicator(
+                                    strokeWidth: 2.5, color: AppColors.ink)
+                                : const Icon(Icons.chevron_right_rounded,
+                                    size: 20, color: AppColors.ink))
+                      ])))));
 
   Widget _tile(String title, String value, String subtitle, IconData icon,
           Color accent, VoidCallback tap) =>
@@ -811,6 +885,47 @@ class _StatsScreenState extends State<StatsScreen> {
           health: monthHealth);
     }
 
+    // A year's wrap opens once it's over: from its own year, and featured all
+    // through January.
+    Future<YearlyWrap> yearWrap(int year) async {
+      final from = DateTime(year), to = DateTime(year + 1);
+      var watch = const <String, int>{};
+      HealthSummary? summary;
+      if (useHealth) {
+        try {
+          summary = await (widget.healthReader ??
+                  AppleHealthService.instance.readActivity)(uid, from, to)
+              .timeout(const Duration(seconds: 15));
+          watch = {
+            if (summary != null)
+              for (final e in summary
+                  .watchTimes(history.where((w) =>
+                      !w.isTestData && w.timestamp.toLocal().year == year))
+                  .entries)
+                e.key: e.value.seconds
+          };
+        } catch (_) {}
+      }
+      return YearlyWrap.from(
+          year: year,
+          history: history,
+          now: now,
+          catalog: catalog,
+          durations: watch,
+          health: summary);
+    }
+
+    bool trainedIn(int year) =>
+        MonthlyStats.calculate(history, DateTime(year),
+                catalog: catalog, now: now, year: true)
+            .workouts >
+        0;
+    final featuredYear = current ? YearlyWrap.featuredYear(now) : null;
+    final yearToShow = _year && YearlyWrap.isReady(_month.year, now)
+        ? _month.year
+        : featuredYear;
+    final hasYear = yearToShow != null && trainedIn(yearToShow);
+
     // A wrap asked for elsewhere (a notification, the Home card) opens here.
     final navigation = context.watch<TabNavigationNotifier?>();
     if (navigation?.pendingWrap != null) {
@@ -823,6 +938,13 @@ class _StatsScreenState extends State<StatsScreen> {
         await showWrapFilm(context, wrap,
             weightUnit: settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
             miles: settings.distanceUnit == DistanceUnit.miles);
+      });
+    }
+    if (navigation?.pendingYear != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final year = navigation!.takePendingYear();
+        if (year == null || !mounted) return;
+        _openYear(() => yearWrap(year), settings);
       });
     }
     final hasFeatured = featuredMonth != null &&
@@ -1174,6 +1296,12 @@ class _StatsScreenState extends State<StatsScreen> {
                   ],
                   _periodControl(current, now),
                   const SizedBox(height: 18),
+                  if (hasYear) ...[
+                    _yearWrapButton(
+                        yearToShow, () => yearWrap(yearToShow), settings,
+                        featured: yearToShow == featuredYear),
+                    const SizedBox(height: 18),
+                  ],
                   if (wrap != null && !wrap.isEmpty) ...[
                     _wrapButton(_month, () async => wrap, settings),
                     const SizedBox(height: 18),

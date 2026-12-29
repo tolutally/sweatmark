@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme/app_theme.dart';
-import '../widgets/wrap_film.dart';
+import '../widgets/film_kit.dart';
 import 'wrap_video_encoder.dart';
 
 /// Draws widgets into images in a tree of its own, never on screen, so a
@@ -104,7 +104,7 @@ class OffscreenRenderer {
 class WrapVideoExport extends ChangeNotifier {
   /// Draws the frame at a time in seconds.
   final Widget Function(double t) frame;
-  final WrapFilmScript script;
+  final FilmTimeline script;
 
   /// Where to write the video; asked once, just before the first frame.
   final Future<String> Function() path;

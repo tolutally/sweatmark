@@ -32,6 +32,25 @@ class TabNavigationNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
+  int? _pendingYear;
+
+  /// A year whose wrap should open on Stats.
+  int? get pendingYear => _pendingYear;
+
+  /// Shows Stats and opens [year]'s wrap film there.
+  void openYearWrap(int year) {
+    _pendingYear = year;
+    _currentIndex = stats;
+    notifyListeners();
+  }
+
+  /// Takes the pending year so it opens once.
+  int? takePendingYear() {
+    final year = _pendingYear;
+    _pendingYear = null;
+    return year;
+  }
+
   /// Takes the pending wrap so it opens once.
   DateTime? takePendingWrap() {
     final month = _pendingWrap;

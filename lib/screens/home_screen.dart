@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../models/home_greeting.dart';
 import '../models/monthly_stats.dart';
 import '../models/monthly_wrap.dart';
+import '../models/yearly_wrap.dart';
 import '../models/weekly_progress.dart';
 import '../models/workout_model.dart';
 import '../models/template_model.dart';
@@ -22,6 +23,8 @@ import '../models/user_goals.dart';
 import '../models/user_settings.dart';
 import '../screens/goal_setup_screen.dart';
 import '../services/goal_setup.dart';
+import '../widgets/drip_fill.dart';
+import '../widgets/yearly_wrap_card.dart';
 import '../widgets/drip.dart';
 import '../widgets/drip_empty.dart';
 import '../widgets/goal_setup_host.dart';
@@ -266,6 +269,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _yearWrapCard(int year) => Material(
+        key: const ValueKey('home-year-wrap-card'),
+        color: AppColors.lavender,
+        borderRadius: BorderRadius.circular(28),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            final navigation = context.read<TabNavigationNotifier?>();
+            if (navigation != null) {
+              navigation.openYearWrap(year);
+            } else {
+              _showStats();
+            }
+          },
+          child: Semantics(
+            button: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+              child: Row(children: [
+                const ExcludeSemantics(
+                    child: DripFill(
+                        size: 62, level: 1, pose: YearlyWrapCard.dripPose)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Your $year wrap is ready',
+                            maxLines: 2,
+                            style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ink)),
+                        const SizedBox(height: 3),
+                        const Text('Watch your whole year in one film',
+                            style: TextStyle(
+                                fontSize: 13.5, color: AppColors.ink)),
+                      ]),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: AppColors.ink),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   Future<void> _start() async {
     await context.read<WorkoutNotifier>().resumeOrStart();
@@ -1040,6 +1089,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             MonthlyStats.calculate(history, featured, now: now).workouts > 0
         ? featured
         : null;
+    // Last year's wrap stays on Home for the first two weeks of January.
+    final lastYear = now.day <= 14 ? YearlyWrap.featuredYear(now) : null;
+    final wrapYear = lastYear != null &&
+            MonthlyStats.calculate(history, DateTime(lastYear),
+                        now: now, year: true)
+                    .workouts >
+                0
+        ? lastYear
+        : null;
     void showWorkouts({bool time = false}) => _sheet(
         time ? 'Workout time' : 'Workouts',
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1133,6 +1191,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               color: AppColors.ink)),
                 ]),
                 const SizedBox(height: 22),
+                if (wrapYear != null) ...[
+                  _yearWrapCard(wrapYear),
+                  const SizedBox(height: 14),
+                ],
                 // On the 1st to 4th, last month's wrap leads Home.
                 if (wrapMonth != null) ...[
                   _wrapCard(wrapMonth),
