@@ -6,11 +6,14 @@ import 'package:intl/intl.dart';
 import '../models/monthly_wrap.dart';
 import '../screens/monthly_wrap_screen.dart' show MonthlyWrapCard;
 import '../theme/app_theme.dart';
+import 'drip_fill.dart';
+import 'exercise_clip.dart';
 import 'muscle_icon.dart';
 import 'wrap_figure.dart';
 
 /// The scenes a month's wrap film can have. Scenes without data are left
 /// out, so a quiet month makes a shorter film instead of showing zeros.
+/// Every scene between the intro and the card pours into Drip.
 /// The film always ends on the still wrap card.
 enum WrapSceneKind {
   intro,
@@ -35,24 +38,28 @@ class WrapFilmScript {
   final List<WrapScene> scenes;
   const WrapFilmScript(this.scenes);
 
-  /// How long the circle wipe into each scene takes.
-  static const wipe = .55;
+  /// How long one scene melts into the next. Slow and soft on purpose:
+  /// quick cuts and pops read as flashing.
+  static const fade = 1.0;
+
+  /// A scene's own content waits this long, while the last one clears.
+  static const settle = .45;
 
   factory WrapFilmScript.of(MonthlyWrap wrap) => WrapFilmScript([
-        const WrapScene(WrapSceneKind.intro, 2.6),
-        if (wrap.workouts > 0) const WrapScene(WrapSceneKind.days, 3.0),
+        const WrapScene(WrapSceneKind.intro, 3.6),
+        if (wrap.workouts > 0) const WrapScene(WrapSceneKind.days, 5.0),
         if ((wrap.totalSeconds ?? 0) >= 60)
-          const WrapScene(WrapSceneKind.time, 2.4),
+          const WrapScene(WrapSceneKind.time, 4.4),
         // Rounds to at least 1 in kg or lb, so it never shows "0".
         if ((wrap.volumeKg ?? 0) >= 1)
-          const WrapScene(WrapSceneKind.volume, 2.8),
+          const WrapScene(WrapSceneKind.volume, 4.6),
         if (wrap.topExercise != null)
-          const WrapScene(WrapSceneKind.topExercise, 3.4),
-        if (wrap.records.isNotEmpty) const WrapScene(WrapSceneKind.record, 2.8),
-        if (wrap.cardioSessions > 0) const WrapScene(WrapSceneKind.cardio, 2.8),
+          const WrapScene(WrapSceneKind.topExercise, 5.4),
+        if (wrap.records.isNotEmpty) const WrapScene(WrapSceneKind.record, 5.0),
+        if (wrap.hasMovement) const WrapScene(WrapSceneKind.cardio, 5.4),
         if (wrap.topMuscles.isNotEmpty)
-          const WrapScene(WrapSceneKind.muscles, 2.8),
-        const WrapScene(WrapSceneKind.card, 3.4),
+          const WrapScene(WrapSceneKind.muscles, 4.4),
+        const WrapScene(WrapSceneKind.card, 4.0),
       ]);
 
   double get seconds => scenes.fold(0.0, (sum, s) => sum + s.seconds);
@@ -63,7 +70,45 @@ class WrapFilmScript {
 
   /// From here on every frame is the same still card, so export can
   /// repeat one frame instead of drawing each.
-  double get stillFrom => startOf(scenes.length - 1) + wipe;
+  double get stillFrom => startOf(scenes.length - 1) + fade;
+
+  /// How long before a scene ends its droplet sets off, and its flight.
+  static const pourBefore = 1.9;
+  static const flight = .6;
+
+  /// How long the water takes to rise once something lands in it.
+  static const rise = .8;
+
+  /// When the dumbbell starts falling into Drip on the PR scene, and how
+  /// long it falls.
+  static const dumbbellFrom = .9;
+  static const dumbbellFall = .5;
+
+  /// The scene whose pour is the dumbbell: the month's PR, or the last
+  /// scene before the card when there wasn't one.
+  int get dumbbellScene {
+    final record = scenes.indexWhere((s) => s.kind == WrapSceneKind.record);
+    return record >= 0 ? record : scenes.length - 2;
+  }
+
+  /// How full Drip is once [index]'s pour has settled, 0 to 1. Each scene
+  /// pours an equal share, so every month ends full however quiet it was;
+  /// the PR splashes higher when the dumbbell needs the depth.
+  double levelAfter(int index) {
+    final pours = scenes.length - 2;
+    if (index <= 0 || pours <= 0) return 0;
+    if (index >= pours) return 1;
+    final at = dumbbellScene;
+    final deep = math.max(at / pours, DripFill.dumbbellLevel);
+    return index <= at
+        ? deep * index / at
+        : deep + (1 - deep) * (index - at) / (pours - at);
+  }
+
+  /// When something lands in Drip, in seconds into scene [index].
+  double landsAt(int index) => scenes[index].kind == WrapSceneKind.record
+      ? dumbbellFrom + dumbbellFall
+      : scenes[index].seconds - pourBefore + flight;
 
   /// The scene playing at [t] and how far into it, in seconds.
   ({int index, double local}) at(double t) {
@@ -84,7 +129,7 @@ class WrapFilmScript {
 /// video export draw exactly the same frames.
 ///
 /// Light and airy: soft brand tints, circles as the graphic language
-/// (orbits, ripples, plates, bubbles), circle wipes between scenes, and an
+/// (orbits, ripples, plates, bubbles), slow fades between scenes, and an
 /// animated figure doing the month's go-to exercise.
 class WrapFilm extends StatelessWidget {
   final MonthlyWrap wrap;
@@ -94,6 +139,12 @@ class WrapFilm extends StatelessWidget {
   final String? displayName;
   final WrapFilmScript script;
 
+  /// The go-to exercise's demonstration; a drawn figure stands in without it.
+  final ExerciseClip? clip;
+
+  /// The same for the month's main cardio exercise.
+  final ExerciseClip? cardioClip;
+
   WrapFilm({
     super.key,
     required this.wrap,
@@ -101,6 +152,8 @@ class WrapFilm extends StatelessWidget {
     this.weightUnit = 'kg',
     this.miles = false,
     this.displayName,
+    this.clip,
+    this.cardioClip,
     WrapFilmScript? script,
   }) : script = script ?? WrapFilmScript.of(wrap);
 
@@ -113,7 +166,7 @@ class WrapFilm extends StatelessWidget {
   static const carKg = 1500.0;
 
   static Color background(WrapSceneKind kind) => switch (kind) {
-        WrapSceneKind.days || WrapSceneKind.record => Colors.white,
+        WrapSceneKind.days || WrapSceneKind.record => const Color(0xFFFBFAFE),
         WrapSceneKind.time => const Color(0xFFF0EBFE),
         WrapSceneKind.volume || WrapSceneKind.cardio => const Color(0xFFFFF1F0),
         WrapSceneKind.topExercise => const Color(0xFFF8FBE3),
@@ -129,61 +182,73 @@ class WrapFilm extends StatelessWidget {
         _ => AppColors.lavender,
       };
 
-  // Where each scene's circle wipe grows from, as a share of the canvas.
-  static const _origins = [
-    Offset(.82, .18),
-    Offset(.18, .78),
-    Offset(.5, .45),
-    Offset(.85, .75),
-    Offset(.2, .25),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final at = script.at(t);
     final scene = script.scenes[at.index];
     final s = at.local;
-    final wiping = at.index > 0 && s < WrapFilmScript.wipe;
+    final fading = at.index > 0 && s < WrapFilmScript.fade;
     final isCard = scene.kind == WrapSceneKind.card;
 
-    Widget layer(WrapSceneKind kind, double local) => kind == WrapSceneKind.card
-        // The card's rounded corners sit on the page colour, never on
-        // black, in the video.
-        ? ColoredBox(
-            color: background(kind),
+    Widget ambient(WrapSceneKind kind) =>
+        CustomPaint(painter: _Ambient(t, accent(kind), kind.index));
+    Widget content(WrapSceneKind kind, double local) => Padding(
+          // Drip stands under the numbers, so they keep to the space above
+          // and shrink a little when a scene is tall.
+          padding: switch (kind) {
+            WrapSceneKind.intro => const EdgeInsets.fromLTRB(26, 72, 26, 40),
+            WrapSceneKind.record => const EdgeInsets.fromLTRB(26, 62, 26, 30),
+            _ => const EdgeInsets.fromLTRB(26, 60, 26, 184),
+          },
+          child: kind == WrapSceneKind.intro || kind == WrapSceneKind.record
+              ? _scene(kind, local)
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(width: 308, child: _scene(kind, local))),
+        );
+
+    // One soft move between scenes: the colours blend while the old numbers
+    // clear, then the new ones arrive. Nothing cuts, and the page is never
+    // blank or bright in between.
+    final previous = at.index > 0 ? script.scenes[at.index - 1] : null;
+    final p = fading ? _span(s, 0, WrapFilmScript.fade, Curves.easeInOut) : 1.0;
+    final clear = fading ? 1 - _span(s, 0, .55, Curves.easeInOut) : 0.0;
+    final frame = Stack(fit: StackFit.expand, children: [
+      ColoredBox(
+          color: previous == null
+              ? background(scene.kind)
+              : Color.lerp(
+                  background(previous.kind), background(scene.kind), p)!),
+      if (fading) Opacity(opacity: 1 - p, child: ambient(previous!.kind)),
+      if (clear > 0)
+        Opacity(
+            opacity: clear,
+            child: content(
+                previous!.kind, previous.seconds - WrapFilmScript.settle)),
+      if (isCard)
+        Opacity(
+            opacity: fading
+                ? _span(s, .3, WrapFilmScript.fade, Curves.easeInOut)
+                : 1,
             child: MonthlyWrapCard(
                 wrap: wrap,
+                // Drip flies in over the fade, then the card draws it.
+                showDrip: !fading,
                 weightUnit: weightUnit,
                 miles: miles,
                 displayName: displayName))
-        : Stack(fit: StackFit.expand, children: [
-            ColoredBox(color: background(kind)),
-            CustomPaint(painter: _Ambient(t, accent(kind), kind.index)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(26, 72, 26, 40),
-              child: _scene(kind, local),
-            ),
-          ]);
-
-    final current = layer(scene.kind, s);
-    Widget frame = current;
-    if (wiping) {
-      final previous = script.scenes[at.index - 1];
-      final p = Curves.easeInOutCubic
-          .transform((s / WrapFilmScript.wipe).clamp(0.0, 1.0));
-      final o = _origins[at.index % _origins.length];
-      final center = Offset(o.dx * size.width, o.dy * size.height);
-      final radius = p * 760;
-      frame = Stack(fit: StackFit.expand, children: [
-        layer(previous.kind, previous.seconds),
-        ClipPath(clipper: _CircleClip(center, radius), child: current),
-        CustomPaint(
-            painter: _WipeRing(center, radius, accent(scene.kind), 1 - p)),
-      ]);
-    }
+      else ...[
+        Opacity(opacity: p, child: ambient(scene.kind)),
+        Opacity(
+            opacity: previous == null
+                ? 1
+                : _span(s, WrapFilmScript.settle, 1.25, Curves.easeInOut),
+            child: content(scene.kind, s - WrapFilmScript.settle)),
+      ],
+    ]);
 
     // The logo rides on top, and hands over to the card's own branding.
-    final header = isCard ? 1 - _span(s, 0, WrapFilmScript.wipe) : 1.0;
+    final header = isCard ? 1 - _span(s, 0, WrapFilmScript.fade) : 1.0;
 
     return MediaQuery.withNoTextScaling(
       child: DefaultTextStyle(
@@ -194,6 +259,7 @@ class WrapFilm extends StatelessWidget {
           child: ClipRect(
             child: Stack(fit: StackFit.expand, children: [
               frame,
+              if (!isCard || fading) ..._drip(at.index, s),
               if (header > 0)
                 Positioned(
                   left: 20,
@@ -242,6 +308,258 @@ class WrapFilm extends StatelessWidget {
         WrapSceneKind.card => const SizedBox(),
       };
 
+  /// Where Drip stands in each scene: biggest for the hello and the PR, under
+  /// the numbers while they talk, and in its place on the card.
+  static ({Offset center, double size}) dripSpot(WrapSceneKind kind) =>
+      switch (kind) {
+        WrapSceneKind.intro => (center: const Offset(222, 236), size: 236),
+        WrapSceneKind.record => (center: const Offset(180, 204), size: 212),
+        WrapSceneKind.card => (
+            center: MonthlyWrapCard.dripCenter,
+            size: MonthlyWrapCard.dripSize
+          ),
+        _ => (center: const Offset(180, 549), size: 172),
+      };
+
+  // Where each scene's droplet leaves from: the number it stands for.
+  static Offset _source(WrapSceneKind kind) => switch (kind) {
+        WrapSceneKind.days => const Offset(85, 170),
+        WrapSceneKind.volume => const Offset(180, 330),
+        WrapSceneKind.muscles => const Offset(120, 270),
+        _ => const Offset(180, 320),
+      };
+
+  /// A change worth a word: any workouts, or a tenth more or less of a total.
+  static const _notable = .1;
+  static bool _dropped(double? change) => change != null && change <= -_notable;
+
+  /// The first page with less than last month: Drip frowns there, once.
+  /// Later drops are only written down. One "aw" is sweet; three is nagging.
+  WrapSceneKind? get _letdown {
+    if ((wrap.workoutChange ?? 0) < 0) return WrapSceneKind.days;
+    if (_dropped(wrap.timeChange)) return WrapSceneKind.time;
+    if (_dropped(wrap.volumeChange)) return WrapSceneKind.volume;
+    return null;
+  }
+
+  String? get _workoutsLine {
+    final change = wrap.workoutChange;
+    if (change == null) return null;
+    return change == 0
+        ? 'Same as ${wrap.previousMonthName}'
+        : '${change.abs()} ${change > 0 ? 'more' : 'fewer'} than ${wrap.previousMonthName}';
+  }
+
+  String? _shareLine(double? change) => change == null ||
+          change.abs() < _notable
+      ? null
+      : change >= 1
+          ? '${_number.format((change + 1).floor())}× ${wrap.previousMonthName}'
+          : '${(change.abs() * 100).round()}% ${change > 0 ? 'more' : 'less'} than ${wrap.previousMonthName}';
+
+  /// When Drip's face falls on the let-down page, and picks up again.
+  static const _awFrom = 1.3, _awTo = 2.8;
+
+  /// What Drip does in a scene, [s] seconds in: waves, dances, lifts and jogs
+  /// along, frowns at a drop, and cheers whenever something lands. Always back
+  /// at rest by the scene's end, so scenes join up and the card is still.
+  DripPose _pose(int index, double s) {
+    final scene = script.scenes[index];
+    final kind = scene.kind;
+    if (kind == WrapSceneKind.card) return DripPose.rest;
+    final intro = kind == WrapSceneKind.intro;
+    final end = scene.seconds;
+    final on = (intro ? 1.0 : _span(s, .7, 1.4, Curves.easeInOut)) *
+        (1 - _span(s, end - .5, end, Curves.easeInOut));
+    // Two sways to a beat; easy to follow, never jittery.
+    final beat = math.sin(t * math.pi * 1.7);
+    final bob = -.022 * beat.abs();
+    double up(double v) => (v + 1) / 2;
+
+    final aw = kind == _letdown
+        ? _span(s, _awFrom, _awFrom + .45, Curves.easeInOut) *
+            (1 - _span(s, _awTo, _awTo + .4, Curves.easeInOut))
+        : 0.0;
+
+    final act = switch (kind) {
+      WrapSceneKind.intro =>
+        DripPose(rightArm: .85 + .16 * math.sin(t * 7), lean: .03 * beat),
+      WrapSceneKind.topExercise => _lifting(s),
+      WrapSceneKind.cardio => DripPose(
+          leftArm: .1 + .32 * math.sin(t * 7.4),
+          rightArm: .1 - .32 * math.sin(t * 7.4),
+          leftFoot: .05 * math.max(0, math.sin(t * 7.4)),
+          rightFoot: .05 * math.max(0, -math.sin(t * 7.4)),
+          lean: .05,
+          dy: -.02 * math.sin(t * 7.4).abs()),
+      // Arms go up with the plates.
+      WrapSceneKind.volume => DripPose(
+          leftArm: .95 * _span(s, 1.0, 2.0) + .04 * math.sin(t * 9),
+          rightArm: .95 * _span(s, 1.0, 2.0) - .04 * math.sin(t * 9),
+          lean: .025 * beat),
+      WrapSceneKind.muscles => DripPose(
+          leftArm: .8 + .2 * beat,
+          rightArm: .8 + .2 * beat,
+          lean: .07 * math.sin(t * math.pi * .85),
+          dy: bob),
+      WrapSceneKind.record => DripPose(lean: .025 * beat, dy: bob * .5),
+      _ => DripPose(
+          leftArm: .15 + .6 * up(beat),
+          rightArm: .15 + .6 * up(-beat),
+          leftFoot: .035 * math.max(0, beat),
+          rightFoot: .035 * math.max(0, -beat),
+          lean: .075 * beat,
+          dx: .014 * beat,
+          dy: bob),
+    };
+    var pose = DripPose.lerp(DripPose.rest, act, on);
+    pose = DripPose.lerp(
+        pose,
+        const DripPose(
+            mood: -1, leftArm: -.14, rightArm: -.14, lean: -.035, dy: .014),
+        aw);
+
+    // Something landed: arms up and eyes shut with joy. The PR and the last
+    // pour get a longer party.
+    if (!intro) {
+      final since = s - script.landsAt(index);
+      final big =
+          kind == WrapSceneKind.record || index == script.scenes.length - 2;
+      final stop = big ? end - .45 : end - .35;
+      final party = since <= 0
+          ? 0.0
+          : _span(since, 0, .5, Curves.easeInOut) *
+              (1 - _span(s, stop - .6, stop, Curves.easeInOut));
+      final wave = .1 * math.sin(t * 8.5);
+      pose = DripPose.lerp(
+          pose,
+          DripPose(
+              leftArm: .95 + wave,
+              rightArm: .95 - wave,
+              lids: 1,
+              lean: big ? .07 * beat : .03 * beat,
+              dy: big ? bob * 1.6 : bob),
+          party);
+    }
+
+    // A blink now and then keeps the open face alive.
+    final blink = (t % 3.3) - 2.6;
+    final lids = blink > 0 && blink < .2 ? math.sin(blink / .2 * math.pi) : 0.0;
+    return lids > pose.lids
+        ? DripPose.lerp(
+            pose,
+            DripPose(
+                leftArm: pose.leftArm,
+                rightArm: pose.rightArm,
+                leftFoot: pose.leftFoot,
+                rightFoot: pose.rightFoot,
+                lean: pose.lean,
+                dx: pose.dx,
+                dy: pose.dy,
+                mood: pose.mood,
+                lids: 1),
+            lids)
+        : pose;
+  }
+
+  /// Arms press in time with the go-to exercise, one rep each.
+  DripPose _lifting(double s) {
+    final rep = clip?.loop ?? WrapFigure.rep;
+    final moving = math.max(0.0, s - WrapFilmScript.settle - .4);
+    final press = (1 - math.cos(moving / rep * 2 * math.pi)) / 2;
+    return DripPose(
+        leftArm: .1 + .85 * press,
+        rightArm: .1 + .85 * press,
+        dy: .014 * (1 - press));
+  }
+
+  /// Drip rides on top of every scene and the fades between them, filling
+  /// up as each one pours in.
+  List<Widget> _drip(int index, double s) {
+    final kind = script.scenes[index].kind;
+    final isCard = kind == WrapSceneKind.card;
+    final to = dripSpot(kind);
+    final from = index == 0 ? to : dripSpot(script.scenes[index - 1].kind);
+    final move = index == 0
+        ? 1.0
+        : _span(s, 0, WrapFilmScript.fade, Curves.easeInOutCubic);
+    final size = from.size + (to.size - from.size) * move;
+    // Everything comes to rest as Drip lands on the card.
+    final life = isCard ? 1 - move : 1.0;
+
+    final pours = index > 0 && !isCard;
+    final lands = pours ? script.landsAt(index) : double.infinity;
+    final before = script.levelAfter(index - 1);
+    final level = isCard
+        ? 1.0
+        : before +
+            (script.levelAfter(index) - before) *
+                _span(s, lands, lands + WrapFilmScript.rise);
+    final since = s - lands;
+    final settle = since < 0 ? 0.0 : math.exp(-since * 3.2);
+    final bell = script.dumbbellScene;
+    final fallFrom = lands - WrapFilmScript.dumbbellFall;
+    final dumbbell = index > bell
+        ? 1.0
+        : index == bell && s >= fallFrom
+            ? _span(s, fallFrom, lands, Curves.linear)
+            : null;
+    final isBell = pours && index == bell;
+
+    // A squash as something lands, then a little hop.
+    final big = isBell || index == script.scenes.length - 2;
+    final hop = since < .1
+        ? 0.0
+        : math.sin(((since - .1) / .45).clamp(0.0, 1.0) * math.pi) *
+            (big ? .1 : .05);
+    final squash = since < 0
+        ? 0.0
+        : math.sin((since / .22).clamp(0.0, 1.0) * math.pi) * .06;
+    final center = Offset.lerp(from.center, to.center, move)! -
+        Offset(0, size * (hop + .012 * life * math.sin(t * 2.2)));
+    final corner = center - Offset(size / 2, size / 2);
+    final pose = _pose(index, s);
+    final tip = corner + DripFill.tipFor(pose).scale(size, size);
+
+    final pour =
+        pours && !isBell ? (s - lands) / WrapFilmScript.flight + 1 : -1.0;
+    final glow = big && since >= 0
+        ? math.sin((since / 1.1).clamp(0.0, 1.0) * math.pi)
+        : 0.0;
+
+    return [
+      if (glow > 0)
+        Positioned.fill(
+            child: CustomPaint(painter: _Glow(center, size * .75, glow))),
+      Positioned(
+        left: corner.dx,
+        top: corner.dy,
+        child: ExcludeSemantics(
+          child: Transform.scale(
+            alignment: Alignment.bottomCenter,
+            scaleX: 1 + squash,
+            scaleY: 1 - squash,
+            child: DripFill(
+                size: size,
+                level: level,
+                t: t,
+                slosh: life * (1 + 3 * settle),
+                dumbbell: dumbbell,
+                pose: pose),
+          ),
+        ),
+      ),
+      if (pour > 0 && pour < 1)
+        Positioned.fill(
+            child: CustomPaint(
+                painter: _Droplet(_source(kind), tip, pour, accent(kind)))),
+      if (since > 0 && since < .8)
+        Positioned.fill(
+            child: CustomPaint(
+                painter: _Splash(tip, since / .8, size * (big ? .5 : .32)))),
+    ];
+  }
+
   // 0 → 1 between [from] and [to] seconds.
   static double _span(double s, double from, double to,
       [Curve curve = Curves.easeOutCubic]) {
@@ -259,15 +577,22 @@ class WrapFilm extends StatelessWidget {
             Transform.translate(offset: Offset(0, dy * (1 - p)), child: child));
   }
 
-  /// A pop-in with a little overshoot.
+  /// Grows gently into place while it fades in.
   static Widget _pop(double s, double at, Widget child,
       {double over = .5, Alignment alignment = Alignment.center}) {
-    final p = _span(s, at, at + over, Curves.easeOutBack);
+    final p = _span(s, at, at + over + .25);
     return Opacity(
-        opacity: p.clamp(0.0, 1.0),
+        opacity: p,
         child: Transform.scale(
-            scale: p.clamp(0.0, 1.2), alignment: alignment, child: child));
+            scale: .88 + .12 * p, alignment: alignment, child: child));
   }
+
+  /// How the month compares with the last one.
+  static Widget _compare(String text) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(text,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)));
 
   static Widget _label(String text) => Text(text.toUpperCase(),
       style: const TextStyle(
@@ -326,7 +651,10 @@ class WrapFilm extends StatelessWidget {
       alignment: Alignment.center,
       child: child);
 
-  Widget _intro(double s) {
+  /// Complete from the very first frame, which is the video's thumbnail;
+  /// only Drip and the moons move.
+  Widget _intro(double _) {
+    const s = 9.0;
     final month = DateFormat('MMMM').format(wrap.month);
     return Stack(clipBehavior: Clip.none, children: [
       // A big lavender sun with an orbit of brand-coloured moons.
@@ -343,8 +671,7 @@ class WrapFilm extends StatelessWidget {
                 _circle(250, AppColors.paleLavender),
                 _circle(170, AppColors.lavender.withValues(alpha: .55)),
                 CustomPaint(
-                    size: const Size(340, 340),
-                    painter: _Orbit(t * 1.1, _span(s, .3, 1.2))),
+                    size: const Size(340, 340), painter: _Orbit(t * .22, 1)),
               ]),
             ),
             over: .9),
@@ -352,8 +679,27 @@ class WrapFilm extends StatelessWidget {
       Positioned(
         left: 0,
         right: 0,
-        bottom: 60,
+        bottom: 34,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _pop(
+              s,
+              .75,
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.only(
+                        topLeft: Radius.circular(18),
+                        topRight: Radius.circular(4),
+                        bottomLeft: Radius.circular(18),
+                        bottomRight: Radius.circular(18))),
+                child: const Text('Let’s see what you poured in.',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+              ),
+              alignment: Alignment.topRight),
+          const SizedBox(height: 18),
           _rise(s, .25, _label('Your month, wrapped')),
           const SizedBox(height: 10),
           _kinetic(s, .4, month, size: 74),
@@ -391,13 +737,12 @@ class WrapFilm extends StatelessWidget {
       for (var d = 0; d < length; d++)
         if (d < wrap.trainedDays.length && wrap.trainedDays[d]) d
     ];
-    final step = order.isEmpty ? 0.0 : 1.2 / order.length;
+    final step = order.isEmpty ? 0.0 : 1.7 / order.length;
 
     Widget cell(int day) {
       final index = order.indexOf(day);
       final start = .5 + index * step;
-      final pop =
-          index < 0 ? 0.0 : _span(s, start, start + .35, Curves.easeOutBack);
+      final pop = index < 0 ? 0.0 : _span(s, start, start + .5);
       final ripple =
           index < 0 ? 0.0 : _span(s, start, start + .8, Curves.easeOut);
       return Stack(
@@ -417,7 +762,7 @@ class WrapFilm extends StatelessWidget {
                     decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
-                            color: purple.withValues(alpha: .5 * (1 - ripple)),
+                            color: purple.withValues(alpha: .25 * (1 - ripple)),
                             width: 2))),
               ),
             if (index >= 0)
@@ -436,7 +781,7 @@ class WrapFilm extends StatelessWidget {
           ]);
     }
 
-    final workouts = _count(s, wrap.workouts.toDouble(), .5, 1.9).round();
+    final workouts = _count(s, wrap.workouts.toDouble(), .3, 2.0).round();
     return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -471,6 +816,10 @@ class WrapFilm extends StatelessWidget {
                             '${wrap.activeDays} active ${wrap.activeDays == 1 ? 'day' : 'days'}',
                             style:
                                 const TextStyle(fontSize: 15, color: _muted))),
+                    if (_workoutsLine case final line?) ...[
+                      const SizedBox(height: 4),
+                      _rise(s, .8, _compare(line)),
+                    ],
                   ]),
             ),
           ]),
@@ -532,7 +881,11 @@ class WrapFilm extends StatelessWidget {
           _rise(s, .05, _label('Time training')),
           const SizedBox(height: 8),
           _rise(s, .15, _big('On the clock.', size: 40)),
-          const SizedBox(height: 30),
+          if (_shareLine(wrap.timeChange) case final line?) ...[
+            const SizedBox(height: 8),
+            _rise(s, .8, _compare(line)),
+          ],
+          const SizedBox(height: 26),
           Center(
             child: _pop(
                 s,
@@ -585,6 +938,10 @@ class WrapFilm extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 6),
                     child: _big(weightUnit, size: 26)),
               ])),
+          if (_shareLine(wrap.volumeChange) case final line?) ...[
+            const SizedBox(height: 8),
+            _rise(s, .8, _compare(line)),
+          ],
           const SizedBox(height: 26),
           Center(
             child: SizedBox(
@@ -639,10 +996,12 @@ class WrapFilm extends StatelessWidget {
     final top = wrap.topExercise!;
     final move = wrapMoveFor(top.name);
     final moving = math.max(0.0, s - .4);
-    final reps = (moving / WrapFigure.rep).floor();
+    final clip = this.clip;
+    final rep = clip?.loop ?? WrapFigure.rep;
+    final reps = (moving / rep).floor();
     // A ripple leaves the circle at the bottom of every rep.
-    final sinceBottom = (moving - WrapFigure.rep / 2) % WrapFigure.rep;
-    final ripple = moving < WrapFigure.rep / 2 ? 1.0 : sinceBottom / .8;
+    final sinceBottom = (moving - rep / 2) % rep;
+    final ripple = moving < rep / 2 ? 1.0 : sinceBottom / .8;
     return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -677,11 +1036,26 @@ class WrapFilm extends StatelessWidget {
                     _pop(
                         s,
                         .25,
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: WrapFigure(
-                              move: move, seconds: moving, size: 236),
-                        ),
+                        clip == null
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: WrapFigure(
+                                    move: move, seconds: moving, size: 236),
+                              )
+                            // The clips are drawn on white, so they sit in a
+                            // white circle inside the lime one.
+                            : ClipOval(
+                                child: Container(
+                                  width: 236,
+                                  height: 236,
+                                  color: Colors.white,
+                                  padding: const EdgeInsets.all(22),
+                                  child: RawImage(
+                                      image: clip.frameAt(moving),
+                                      fit: BoxFit.contain,
+                                      filterQuality: FilterQuality.medium),
+                                ),
+                              ),
                         over: .5),
                     Positioned(
                       right: 4,
@@ -723,11 +1097,16 @@ class WrapFilm extends StatelessWidget {
 
   Widget _record(double s) {
     final records = wrap.records;
-    final burst = _span(s, .15, 1.3, Curves.easeOut);
+    const lands = WrapFilmScript.dumbbellFrom +
+        WrapFilmScript.dumbbellFall -
+        WrapFilmScript.settle;
+    final burst = _span(s, lands, lands + 1.6, Curves.easeOut);
     return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        // From the top, so the rings stay centred on Drip.
+        mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 27),
           Center(
             child: SizedBox(
               width: 260,
@@ -736,7 +1115,7 @@ class WrapFilm extends StatelessWidget {
                   alignment: Alignment.center,
                   clipBehavior: Clip.none,
                   children: [
-                    // Shockwave rings, then the trophy lands.
+                    // Shockwave rings as the dumbbell drops into Drip.
                     for (final (i, color) in [
                       AppColors.coral,
                       AppColors.lime,
@@ -745,7 +1124,7 @@ class WrapFilm extends StatelessWidget {
                       Builder(builder: (_) {
                         final p = (burst - i * .15).clamp(0.0, 1.0);
                         return Opacity(
-                          opacity: p > 0 ? 1 - p : 0,
+                          opacity: p > 0 ? .55 * (1 - p) : 0,
                           child: Transform.scale(
                             scale: .4 + p * 1.6,
                             child: Container(
@@ -758,13 +1137,6 @@ class WrapFilm extends StatelessWidget {
                           ),
                         );
                       }),
-                    _pop(
-                        s,
-                        .2,
-                        _circle(150, AppColors.coral,
-                            child: const Icon(Icons.emoji_events_rounded,
-                                size: 70, color: Colors.white)),
-                        over: .55),
                     for (final (i, (dx, dy, d, color)) in [
                       (-110.0, -70.0, 26.0, AppColors.lime),
                       (105.0, -84.0, 18.0, purple),
@@ -837,80 +1209,160 @@ class WrapFilm extends StatelessWidget {
         ]);
   }
 
+  /// "45 min" or "5.2 hrs", counted up to by [share].
+  static (String, String) _clock(int seconds, double share) {
+    if (seconds < 3600) return ('${(seconds / 60 * share).round()}', 'min');
+    final hours = seconds / 3600;
+    return ((hours * share).toStringAsFixed(hours >= 10 ? 0 : 1), 'hours');
+  }
+
+  /// Distance, time and steps, led by the daily step average when Apple
+  /// Health has one.
   Widget _cardio(double s) {
-    final minutes = wrap.cardioSeconds / 60;
-    final km = wrap.cardioKm;
+    final km = wrap.movedKm;
     final distance = km == null ? null : (miles ? km / 1.609344 : km);
+    final perDay = wrap.stepsPerDay;
+    final steps = wrap.health?.steps ?? 0;
+    final up = _span(s, .5, 1.9, Curves.easeOutQuart);
+    final clock =
+        wrap.cardioSeconds >= 60 ? _clock(wrap.cardioSeconds, up) : null;
     final stats = [
-      (
-        '${_count(s, wrap.cardioSessions.toDouble(), .6, 1.4).round()}',
-        wrap.cardioSessions == 1 ? 'session' : 'sessions',
-        AppColors.lime,
-      ),
-      if (minutes >= 1)
+      if (distance != null)
         (
-          '${_count(s, minutes, .8, 1.6).round()}',
-          'minutes',
-          AppColors.paleLavender
-        ),
-      if (distance != null && distance > 0)
-        (
-          _count(s, distance, 1.0, 1.8).toStringAsFixed(1),
+          (distance * up).toStringAsFixed(distance >= 100 ? 0 : 1),
           miles ? 'miles' : 'km',
-          Colors.white
+          Icons.route_rounded,
+          AppColors.lime,
+        ),
+      if (clock != null)
+        (clock.$1, clock.$2, Icons.timer_outlined, AppColors.paleLavender),
+      if (steps > 0)
+        (
+          _number.format((steps * up).round()),
+          'steps',
+          Icons.directions_walk_rounded,
+          Colors.white,
         ),
     ];
+    final runner = SizedBox(
+      width: 210,
+      height: 210,
+      child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            _pop(s, .05, _circle(206, AppColors.coral), over: .6),
+            if (cardioClip case final clip?)
+              _pop(
+                  s,
+                  .25,
+                  ClipOval(
+                    child: Container(
+                      width: 186,
+                      height: 186,
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(16),
+                      child: RawImage(
+                          image: clip.frameAt(math.max(0, s - .4)),
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium),
+                    ),
+                  ),
+                  over: .5)
+            else ...[
+              // The ground streams past the runner.
+              Positioned(
+                left: 22,
+                right: 22,
+                bottom: 40,
+                child:
+                    CustomPaint(size: const Size(166, 8), painter: _Track(t)),
+              ),
+              _pop(
+                  s, .25, WrapFigure(move: WrapMove.run, seconds: t, size: 146),
+                  over: .5),
+            ],
+            if (wrap.topCardio case final top?)
+              Positioned(
+                bottom: -8,
+                child: _rise(
+                    s,
+                    .8,
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 230),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                          color: purple,
+                          borderRadius: BorderRadius.circular(99)),
+                      child: Text(top.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    )),
+              ),
+          ]),
+    );
     return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rise(s, .05, _label('Cardio')),
+          _rise(
+              s, .05, _label(clock == null ? 'On the move' : 'Cardio & steps')),
           const SizedBox(height: 8),
-          _rise(s, .15, _big('Heart rate up.', size: 40)),
-          const SizedBox(height: 20),
-          Center(
-            child: SizedBox(
-              width: 250,
-              height: 250,
-              child: Stack(alignment: Alignment.center, children: [
-                _pop(s, .05, _circle(240, AppColors.coral), over: .6),
-                // The ground streams past the runner.
-                Positioned(
-                  left: 25,
-                  right: 25,
-                  bottom: 48,
-                  child:
-                      CustomPaint(size: const Size(200, 8), painter: _Track(t)),
-                ),
-                _pop(s, .25,
-                    WrapFigure(move: WrapMove.run, seconds: t, size: 170),
-                    over: .5),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 22),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (final (i, (value, unit, color)) in stats.indexed) ...[
-              if (i > 0) const SizedBox(width: 10),
-              _pop(
-                  s,
-                  .5 + i * .15,
-                  _circle(92, color,
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child:
-                              Column(mainAxisSize: MainAxisSize.min, children: [
-                            _big(value, size: 28),
-                            const SizedBox(height: 2),
+          if (perDay == null)
+            _rise(s, .15, _big('Heart rate up.', size: 40))
+          else ...[
+            _rise(
+                s,
+                .15,
+                FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _big(_number.format((perDay * up).round()),
+                        size: 68, color: AppColors.coral))),
+            const SizedBox(height: 4),
+            _rise(
+                s,
+                .3,
+                const Text('steps a day on average',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+          ],
+          const SizedBox(height: 16),
+          Center(child: runner),
+          const SizedBox(height: 18),
+          Row(children: [
+            for (final (i, (value, unit, icon, color)) in stats.indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _pop(
+                    s,
+                    .5 + i * .15,
+                    Container(
+                      height: 92,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(24)),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(icon, size: 19, color: AppColors.ink),
+                            const Spacer(),
+                            FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: _big(value, size: 23)),
+                            const SizedBox(height: 3),
                             Text(unit,
                                 style: const TextStyle(
-                                    fontSize: 12, color: AppColors.ink)),
+                                    fontSize: 12.5, color: AppColors.ink)),
                           ]),
-                        ),
-                      )),
-                  over: .45),
+                    ),
+                    over: .45),
+              ),
             ],
           ]),
         ]);
@@ -974,42 +1426,100 @@ class WrapFilm extends StatelessWidget {
   }
 }
 
-class _CircleClip extends CustomClipper<Path> {
-  final Offset center;
-  final double radius;
-  _CircleClip(this.center, this.radius);
-
-  @override
-  Path getClip(Size size) =>
-      Path()..addOval(Rect.fromCircle(center: center, radius: radius));
-
-  @override
-  bool shouldReclip(_CircleClip old) =>
-      old.center != center || old.radius != radius;
-}
-
-/// The bright edge of a circle wipe.
-class _WipeRing extends CustomPainter {
-  final Offset center;
-  final double radius, alpha;
+/// A droplet flying from a scene's number into Drip, turning from the
+/// scene's colour to lavender on the way.
+class _Droplet extends CustomPainter {
+  final Offset from, to;
+  final double p;
   final Color color;
-  const _WipeRing(this.center, this.radius, this.color, this.alpha);
+  const _Droplet(this.from, this.to, this.p, this.color);
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (alpha <= 0 || radius <= 0) return;
-    canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 10
-          ..color = color.withValues(alpha: alpha));
+  /// The scene's colour, then a quick turn to lavender by way of a paler
+  /// one: lime blended straight to lavender goes grey.
+  Color _tint(double e) => e < .55
+      ? Color.lerp(
+          color, AppColors.paleLavender, ((e - .4) / .15).clamp(0.0, 1.0))!
+      : Color.lerp(AppColors.paleLavender, AppColors.lavender,
+          ((e - .55) / .15).clamp(0.0, 1.0))!;
+
+  Offset _at(double p) {
+    // Up and over, so it drops into the tip from above.
+    final over = Offset(to.dx, math.min(from.dy, to.dy) - 90);
+    final q = 1 - p;
+    return from * (q * q) + over * (2 * q * p) + to * (p * p);
   }
 
   @override
-  bool shouldRepaint(_WipeRing old) =>
-      old.radius != radius || old.alpha != alpha || old.color != color;
+  void paint(Canvas canvas, Size size) {
+    final e = Curves.easeIn.transform(p);
+    final at = _at(e);
+    final ahead = _at(math.min(1, e + .02)) - _at(math.max(0, e - .02));
+    final r = 11 * Curves.easeOutBack.transform((p * 4).clamp(0.0, 1.0));
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.rotate(math.atan2(ahead.dy, ahead.dx) - math.pi / 2);
+    final path = Path()
+      ..moveTo(0, -r * 2.1)
+      ..cubicTo(r * .5, -r * 1.1, r, -r * .6, r, 0)
+      ..arcToPoint(Offset(-r, 0), radius: Radius.circular(r))
+      ..cubicTo(-r, -r * .6, -r * .5, -r * 1.1, 0, -r * 2.1)
+      ..close();
+    canvas.drawPath(path, Paint()..color = _tint(e));
+    canvas.drawCircle(Offset(-r * .35, r * .05), r * .22,
+        Paint()..color = Colors.white.withValues(alpha: .8));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Droplet old) => old.p != p || old.to != to;
+}
+
+/// Beads thrown up where something lands in the water.
+class _Splash extends CustomPainter {
+  final Offset at;
+  final double p, reach;
+  const _Splash(this.at, this.p, this.reach);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const colors = [AppColors.lavender, AppColors.lime, AppColors.lavender];
+    for (var i = 0; i < 9; i++) {
+      final a = -math.pi / 2 + (i - 4) * .3;
+      final far = reach * (.7 + .3 * ((i * 5) % 3) / 2);
+      final out = Curves.easeOut.transform(p);
+      final pos = at +
+          Offset(math.cos(a) * far * out,
+              math.sin(a) * far * out + reach * .9 * p * p);
+      canvas.drawCircle(pos, reach * .06 * (1 - p) + 1,
+          Paint()..color = colors[i % 3].withValues(alpha: 1 - p));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Splash old) => old.p != p || old.at != at;
+}
+
+/// A soft light behind Drip for the PR and the last drop.
+class _Glow extends CustomPainter {
+  final Offset center;
+  final double radius, strength;
+  const _Glow(this.center, this.radius, this.strength);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(colors: [
+            AppColors.lavender.withValues(alpha: .55 * strength),
+            AppColors.lavender.withValues(alpha: 0),
+          ]).createShader(rect));
+  }
+
+  @override
+  bool shouldRepaint(_Glow old) =>
+      old.strength != strength || old.center != center;
 }
 
 /// Soft drifting circles and a thin rotating orbit behind each scene.
@@ -1071,13 +1581,14 @@ class _Orbit extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
       ..color = AppColors.ink.withValues(alpha: .12 * show);
-    for (final (i, (radius, speed, dot, color)) in [
-      (160.0, 1.0, 13.0, AppColors.coral),
-      (118.0, -1.4, 10.0, AppColors.lime),
-      (72.0, 1.9, 8.0, WrapFilm.purple),
-    ].indexed) {
+    // Slow, and kept to the top half so none slides behind the words.
+    for (final (radius, speed, dot, color, start) in [
+      (160.0, 1.0, 13.0, AppColors.coral, 3.5),
+      (118.0, -1.0, 10.0, AppColors.lime, 5.7),
+      (142.0, 1.0, 8.0, WrapFilm.purple, 4.5),
+    ]) {
       canvas.drawCircle(c, radius * show, ring);
-      final a = angle * speed + i * 2.1;
+      final a = angle * speed + start;
       canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * radius * show,
           dot * show, Paint()..color = color);
     }

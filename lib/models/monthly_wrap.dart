@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'exercise_model.dart';
 import 'health_activity.dart';
 import 'monthly_stats.dart';
@@ -34,8 +36,12 @@ class MonthlyWrap {
   /// Most-trained muscle groups, by completed sets, at most three.
   final List<String> topMuscles;
 
-  /// The exercise with the most completed non-cardio sets.
-  final ({String name, int sets})? topExercise;
+  /// The exercise with the most completed non-cardio sets, and its
+  /// demonstration when it has one.
+  final ({String name, int sets, String? media})? topExercise;
+
+  /// The cardio exercise with the most logged time (then sets).
+  final ({String name, String? media})? topCardio;
 
   /// New personal records this month, newest first.
   final List<PersonalRecord> records;
@@ -43,6 +49,12 @@ class MonthlyWrap {
   /// Workouts compared with the previous month (to the same day while
   /// [soFar]). Null when there's nothing to compare against.
   final int? workoutChange;
+
+  /// Training time and weight lifted compared with the previous month, as a
+  /// share: .25 is a quarter more, -.25 a quarter less. Null unless both
+  /// months were recorded in full, so a missing time never reads as a drop.
+  final double? timeChange;
+  final double? volumeChange;
 
   /// Apple Health movement for the month, when Health is on and has data.
   final HealthSummary? health;
@@ -67,8 +79,11 @@ class MonthlyWrap {
     this.cardioKm,
     required this.topMuscles,
     required this.topExercise,
+    this.topCardio,
     required this.records,
     required this.workoutChange,
+    this.timeChange,
+    this.volumeChange,
     required this.health,
     required this.days,
     this.trainedDays = const [],
@@ -100,10 +115,23 @@ class MonthlyWrap {
           ? b.value.compareTo(a.value)
           : a.key.compareTo(b.key));
 
-    final sets = <String, ({String name, int sets})>{};
+    final sets = <String, ({String name, int sets, String? media})>{};
+    final cardio =
+        <String, ({String name, int seconds, int sets, String? media})>{};
     for (final workout in stats.loggedWorkouts) {
       for (final exercise in workout.exercises) {
         if (MonthlyStats.isCardio(exercise, catalog[exercise.exerciseId])) {
+          final done = exercise.sets.where((s) => s.isWorkingSet);
+          if (done.isEmpty) continue;
+          final id = exercise.exerciseId;
+          final before = cardio[id];
+          cardio[id] = (
+            name: exercise.exerciseName ?? catalog[id]?.name ?? 'Cardio',
+            seconds: done.fold(before?.seconds ?? 0,
+                (sum, s) => sum + math.max(0, s.durationSeconds ?? 0)),
+            sets: (before?.sets ?? 0) + done.length,
+            media: catalog[id]?.gifUrl ?? exercise.gifUrl ?? before?.media,
+          );
           continue;
         }
         final count = exercise.sets.where((s) => s.isWorkingSet).length;
@@ -112,6 +140,7 @@ class MonthlyWrap {
         sets[id] = (
           name: exercise.exerciseName ?? catalog[id]?.name ?? 'Exercise',
           sets: (sets[id]?.sets ?? 0) + count,
+          media: catalog[id]?.gifUrl ?? exercise.gifUrl ?? sets[id]?.media,
         );
       }
     }
@@ -119,6 +148,20 @@ class MonthlyWrap {
       ..sort((a, b) => b.sets != a.sets
           ? b.sets.compareTo(a.sets)
           : a.name.compareTo(b.name));
+
+    final moves = cardio.values.toList()
+      ..sort((a, b) => b.seconds != a.seconds
+          ? b.seconds.compareTo(a.seconds)
+          : b.sets != a.sets
+              ? b.sets.compareTo(a.sets)
+              : a.name.compareTo(b.name));
+
+    double? share(num now, num before, bool known) =>
+        known && before > 0 ? (now - before) / before : null;
+    bool timed(MonthlyStats s) =>
+        s.workouts > 0 && s.timedWorkouts == s.workouts;
+    bool weighed(MonthlyStats s) =>
+        s.weightedSets > 0 && s.unknownWeightSets == 0;
 
     final monthRecords = records
         .where((r) =>
@@ -142,14 +185,42 @@ class MonthlyWrap {
       cardioKm: stats.distanceSets == 0 ? null : stats.distanceKm,
       topMuscles: [for (final e in muscles.take(3)) e.key],
       topExercise: top.isEmpty ? null : top.first,
+      topCardio: moves.isEmpty
+          ? null
+          : (name: moves.first.name, media: moves.first.media),
       records: monthRecords,
       workoutChange:
           previous.workouts == 0 ? null : stats.workouts - previous.workouts,
+      timeChange: share(stats.totalSeconds, previous.totalSeconds,
+          timed(stats) && timed(previous)),
+      volumeChange: share(stats.volumeKg, previous.volumeKg,
+          weighed(stats) && weighed(previous)),
       health: health == null || health.isEmpty ? null : health,
       days: days,
       trainedDays: [for (final n in stats.dailyWorkouts.take(days)) n > 0],
     );
   }
+
+  /// How a finished month signs off on its card, as in "October, filled up".
+  /// All true of any month, busy or quiet, and none that slang turns sour
+  /// ("bottled it", "tanked"). Seven, so they shift from year to year.
+  static const signOffs = [
+    'drop by drop',
+    'topped up',
+    'well earned',
+    'sweat and all',
+    'filled up',
+    'in full flow',
+    'to the brim',
+  ];
+
+  /// The same month always gets the same words, so a video made again matches.
+  String get signOff =>
+      signOffs[(month.year * 12 + month.month) % signOffs.length];
+
+  /// The month before this one, such as "September".
+  String get previousMonthName =>
+      _monthName(month: DateTime(month.year, month.month - 1));
 
   /// Whether there's anything to wrap up.
   bool get isEmpty => workouts == 0;
@@ -180,6 +251,17 @@ class MonthlyWrap {
     final goal = weeklyCardioMinutes * days / 7;
     return goal <= 0 ? 0 : cardioSeconds / 60 / goal;
   }
+
+  /// Distance logged in cardio sets, or walked and run in Apple Health when
+  /// none was logged. Null with neither.
+  double? get movedKm {
+    final km = cardioKm ?? health?.distanceKm;
+    return km == null || km <= 0 ? null : km;
+  }
+
+  /// Whether there's cardio time, distance or steps to show.
+  bool get hasMovement =>
+      cardioSeconds >= 60 || movedKm != null || stepsPerDay != null;
 
   /// Average daily steps from Apple Health, or null without step data.
   double? get stepsPerDay => health?.perDay(health?.steps, days);

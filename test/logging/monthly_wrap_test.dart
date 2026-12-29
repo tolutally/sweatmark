@@ -24,7 +24,8 @@ WorkoutLog lift(String name, DateTime at,
         String? muscle = 'Chest',
         double? weight = 60,
         int sets = 3,
-        int seconds = 3600}) =>
+        int seconds = 3600,
+        String? gif}) =>
     WorkoutLog(
         workoutName: name,
         timestamp: at,
@@ -35,6 +36,7 @@ WorkoutLog lift(String name, DateTime at,
               exerciseName: exercise,
               exerciseType: 'weightedStrength',
               muscleGroup: muscle,
+              gifUrl: gif,
               sets: [
                 for (var i = 0; i < sets; i++)
                   WorkoutSet(
@@ -182,7 +184,7 @@ void main() {
                 steps: 155000, distanceMeters: 62000, daysWithData: 31)));
     expect(tester.getSize(find.byType(MonthlyWrapCard)), const Size(360, 640));
     expect(find.text('October 2026 · Tolu'), findsOneWidget);
-    expect(find.text('Monthly wrap'), findsOneWidget);
+    expect(find.text('October, filled up'), findsOneWidget);
     expect(find.text('5'), findsOneWidget, reason: 'workouts in the rings');
     expect(find.text('5 of 31'), findsOneWidget);
     expect(find.text('30 min'), findsOneWidget, reason: 'cardio ring');
@@ -281,7 +283,7 @@ void main() {
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('monthly-wrap-card')),
-            matching: find.text('Monthly wrap')),
+            matching: find.text('October, filled up')),
         findsOneWidget);
     // The capture is laid out at 360 × 640 and exported at 3x: 1080 × 1920.
     final capture = find.descendant(

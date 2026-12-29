@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/monthly_wrap.dart';
 import '../state/auth_notifier.dart';
 import '../theme/app_theme.dart';
+import '../widgets/drip_fill.dart';
 import '../widgets/muscle_icon.dart';
 import '../widgets/share_image_sheet.dart';
 
@@ -40,15 +41,25 @@ class MonthlyWrapCard extends StatelessWidget {
   final String weightUnit;
   final bool miles;
   final String? displayName;
+
+  /// False leaves Drip's place empty while the film flies it in.
+  final bool showDrip;
   const MonthlyWrapCard(
       {super.key,
       required this.wrap,
       this.weightUnit = 'kg',
       this.miles = false,
-      this.displayName});
+      this.displayName,
+      this.showDrip = true});
 
   /// Layout size; [ShareCanvas.reel] exports it at 1080 × 1920.
   static const size = Size(360, 640);
+
+  /// Drip's place beside the headline, so the film can land it there.
+  static const dripSize = 98.0;
+  static const _top = 20.0, _side = 18.0, _brand = 30.0, _gap = 6.0;
+  static const dripCenter =
+      Offset(360 - _side - dripSize / 2, _top + _brand + _gap + dripSize / 2);
 
   static const _background = Color(0xFFF6F4FC);
   static const _muted = AppColors.referenceMuted;
@@ -230,21 +241,6 @@ class MonthlyWrapCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Motivation first: the month's best result, in a line.
-          Text(cheer.title,
-              maxLines: 2,
-              style: const TextStyle(
-                  fontSize: 25,
-                  height: 1.1,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -.6,
-                  color: AppColors.ink)),
-          const SizedBox(height: 6),
-          Text(cheer.detail,
-              maxLines: 2,
-              style:
-                  const TextStyle(fontSize: 13.5, height: 1.35, color: _muted)),
-          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
             decoration: BoxDecoration(
@@ -383,46 +379,118 @@ class MonthlyWrapCard extends StatelessWidget {
           ],
         ]);
 
+    // A finished month is full; one still going is as full as it is far.
+    final name = DateFormat('MMMM').format(wrap.month);
+    final level = wrap.soFar
+        ? wrap.days /
+            DateUtils.getDaysInMonth(wrap.month.year, wrap.month.month)
+        : 1.0;
+    final headline = SizedBox(
+      height: dripSize,
+      child: Row(children: [
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                displayName == null ? monthLabel : '$monthLabel · $displayName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w500, color: _muted)),
+            const SizedBox(height: 6),
+            // Motivation first: the month's best result, in a line.
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: size.width - _side * 2 - dripSize - 8,
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(cheer.title,
+                            maxLines: 3,
+                            style: const TextStyle(
+                                fontSize: 25,
+                                height: 1.1,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -.6,
+                                color: AppColors.ink)),
+                        const SizedBox(height: 5),
+                        Text(cheer.detail,
+                            maxLines: 3,
+                            style: const TextStyle(
+                                fontSize: 13.5, height: 1.3, color: _muted)),
+                      ]),
+                ),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        // The month's workouts, as water: Drip ends every film full.
+        SizedBox.square(
+          dimension: dripSize,
+          child: showDrip
+              ? ExcludeSemantics(
+                  child: DripFill(
+                      size: dripSize,
+                      level: level,
+                      dumbbell: level >= DripFill.dumbbellLevel ? 1 : null))
+              : null,
+        ),
+      ]),
+    );
+
     return Container(
       width: size.width,
       height: size.height,
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+      padding: const EdgeInsets.fromLTRB(_side, _top, _side, 16),
       decoration: BoxDecoration(
           color: _background, borderRadius: BorderRadius.circular(28)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          logo(30),
-          const SizedBox(width: 9),
-          const Expanded(
-            child: Text('SweatMark',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -.3,
-                    color: AppColors.ink)),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-                color: AppColors.paleLavender,
-                borderRadius: BorderRadius.circular(99)),
-            child: Text(wrap.soFar ? 'Month so far' : 'Monthly wrap',
-                style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.ink)),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        Text(displayName == null ? monthLabel : '$monthLabel · $displayName',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                fontSize: 13, fontWeight: FontWeight.w500, color: _muted)),
-        const SizedBox(height: 14),
+        SizedBox(
+          height: _brand,
+          child: Row(children: [
+            logo(_brand),
+            const SizedBox(width: 9),
+            const Expanded(
+              child: Text('SweatMark',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -.3,
+                      color: AppColors.ink)),
+            ),
+            const SizedBox(width: 8),
+            // Long months shrink a little rather than push the name out.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 182),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                    color: AppColors.paleLavender,
+                    borderRadius: BorderRadius.circular(99)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                      wrap.soFar ? 'Month so far' : '$name, ${wrap.signOff}',
+                      style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.ink)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: _gap),
+        headline,
+        const SizedBox(height: 10),
         // Content keeps its natural size and only shrinks if a full month
         // would not fit the 9:16 canvas.
         Expanded(

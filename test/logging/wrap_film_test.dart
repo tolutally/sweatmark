@@ -121,7 +121,7 @@ void main() {
       WrapSceneKind.card,
     ]);
     final script = WrapFilmScript.of(busy());
-    expect(script.seconds, lessThan(27), reason: 'short enough for reels');
+    expect(script.seconds, lessThan(44), reason: 'short enough for reels');
     expect(script.at(0).index, 0);
     expect(script.at(script.startOf(3) + .1).index, 3);
     expect(script.at(script.seconds + 5).index, script.scenes.length - 1);
@@ -241,7 +241,7 @@ void main() {
     await tester.tapAt(const Offset(40, 400));
     await tester.pump();
     expect(t(), script.startOf(0));
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 50; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(t(), script.seconds);

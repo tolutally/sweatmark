@@ -12,6 +12,8 @@ import '../services/wrap_video_encoder.dart';
 import '../services/wrap_video_export.dart';
 import '../state/auth_notifier.dart';
 import '../theme/app_theme.dart';
+import '../widgets/drip_fill.dart';
+import '../widgets/exercise_clip.dart';
 import '../widgets/muscle_icon.dart';
 import '../widgets/wrap_film.dart';
 import 'monthly_wrap_screen.dart';
@@ -77,6 +79,10 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
 
   WrapVideoExport? _export;
   OffscreenRenderer? _renderer;
+
+  /// The go-to exercise's demonstration, ready long before its scene plays.
+  ExerciseClip? _clip, _cardioClip;
+  late final Future<void> _clipReady = _loadClips();
   Timer? _prepareTimer;
   bool _waitingToShare = false;
   String? _error;
@@ -86,11 +92,40 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
   void initState() {
     super.initState();
     _ticker.start();
+    _clipReady.ignore();
     final after = widget.prepareAfter;
     if (after != null) {
       _prepareTimer = Timer(after, () {
         if (mounted) _ensureExport().start().ignore();
       });
+    }
+  }
+
+  Future<void> _loadClips() async {
+    final (clip, cardio) = await (
+      ExerciseClip.load(widget.wrap.topExercise?.media),
+      ExerciseClip.load(widget.wrap.topCardio?.media,
+          hold: ExerciseClip.cardioHold),
+    ).wait;
+    if (!mounted) {
+      clip?.dispose();
+      cardio?.dispose();
+      return;
+    }
+    setState(() {
+      _clip = clip;
+      _cardioClip = cardio;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    for (final picture in [
+      ...DripFill.pictures,
+      'assets/icon-foreground.png'
+    ]) {
+      precacheImage(AssetImage(picture), context, onError: (_, __) {});
     }
   }
 
@@ -101,6 +136,8 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
     _export?.dispose();
     _renderer?.dispose();
     _ticker.dispose();
+    _clip?.dispose();
+    _cardioClip?.dispose();
     super.dispose();
   }
 
@@ -110,13 +147,15 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
       weightUnit: widget.weightUnit,
       miles: widget.miles,
       displayName: widget.displayName,
+      clip: _clip,
+      cardioClip: _cardioClip,
       script: _script);
 
   /// What the film shows; a finished video for the same content is reused.
   String get _cacheKey {
     final w = widget.wrap;
     return [
-      'film-v2',
+      'film-v7',
       w.month.toIso8601String(),
       w.workouts,
       w.activeDays,
@@ -127,10 +166,15 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
       [for (final r in w.records) '${r.exerciseName}:${r.label('kg')}'],
       w.cardioSessions,
       w.cardioSeconds,
-      w.cardioKm?.toStringAsFixed(2),
+      w.movedKm?.toStringAsFixed(2),
+      w.health?.steps,
+      w.stepsPerDay?.round(),
       w.topMuscles,
       w.trainedDays,
       w.workoutChange,
+      w.timeChange?.toStringAsFixed(2),
+      w.volumeChange?.toStringAsFixed(2),
+      w.topCardio,
       widget.weightUnit,
       widget.miles,
       widget.displayName,
@@ -148,6 +192,8 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
       // Icons and the logo the film draws, kept loaded for every frame.
       preload: Column(children: [
         MonthlyWrapCard.logo(16),
+        for (final picture in DripFill.pictures)
+          Image.asset(picture, width: 16, height: 16),
         for (final m in {...widget.wrap.topMuscles, 'cardio'})
           MuscleIcon(m, size: 16),
       ]),
@@ -160,7 +206,11 @@ class _WrapFilmScreenState extends State<WrapFilmScreen>
       encoder: widget.encoder,
       fps: widget.fps,
       capture: renderer.capture,
-      prepare: () => renderer.warmUp(_frame(_script.seconds)),
+      prepare: () async {
+        // The video must have the same exercise the player shows.
+        await _clipReady;
+        await renderer.warmUp(_frame(_script.seconds));
+      },
       path: () async {
         final folder = widget.folder != null
             ? await widget.folder!()
