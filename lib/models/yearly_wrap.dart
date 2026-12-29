@@ -86,6 +86,12 @@ class YearlyWrap {
   final List<int> hours;
   final List<int> weekdays;
 
+  /// Of the workouts in each hour, those started in its first half.
+  final List<int> firstHalves;
+
+  /// The working sets done on each day from [firstDay] to December 31st.
+  final List<int> dailySets;
+
   /// Whether each calendar week of the year (52 or 53, Monday first) had a
   /// workout, from the week they started when that was partway through.
   final List<bool> trainedWeeks;
@@ -140,6 +146,8 @@ class YearlyWrap {
     this.sessions,
     this.hours = const [],
     this.weekdays = const [],
+    this.firstHalves = const [],
+    this.dailySets = const [],
     this.trainedWeeks = const [],
     this.longestBreak = 0,
     this.parts = const [],
@@ -179,10 +187,16 @@ class YearlyWrap {
     }
     final (jumps, january) = _jumps(stats, catalog);
     final hours = List.filled(24, 0), weekdays = List.filled(7, 0);
+    final firstHalves = List.filled(24, 0);
+    final daily = <DateTime, int>{};
     for (final workout in stats.loggedWorkouts) {
       final at = workout.timestamp.toLocal();
       hours[at.hour]++;
       weekdays[at.weekday - 1]++;
+      if (at.minute < 30) firstHalves[at.hour]++;
+      final sets = workout.exercises
+          .fold(0, (n, e) => n + e.sets.where((s) => s.isWorkingSet).length);
+      daily.update(_date(at), (n) => n + sets, ifAbsent: () => sets);
     }
     final (topCardio, effort, strengthDays) = _cardio(stats, catalog);
     // Only the days there were to train on: since they started, up to today.
@@ -202,6 +216,13 @@ class YearlyWrap {
       sessions: _sessions(stats, catalog, durations),
       hours: hours,
       weekdays: weekdays,
+      firstHalves: firstHalves,
+      dailySets: [
+        for (var day = from;
+            day.isBefore(newYear);
+            day = day.add(const Duration(days: 1)))
+          daily[day] ?? 0
+      ],
       trainedWeeks: started == null
           ? weeks
           : weeks.skipWhile((trained) => !trained).toList(),
@@ -266,6 +287,9 @@ class YearlyWrap {
   /// The first month covered (0 is January).
   int get firstMonth => (started?.month ?? 1) - 1;
 
+  /// The first day covered.
+  DateTime get firstDay => started ?? DateTime(year);
+
   /// How many months it covers.
   int get monthCount => 12 - firstMonth;
 
@@ -297,6 +321,14 @@ class YearlyWrap {
       if (run > best.weeks) best = (from: i - run + 1, weeks: run);
     }
     return best;
+  }
+
+  /// Workouts in an average week, or null when that is under two or there are
+  /// too few weeks to call it a habit.
+  int? get workoutsPerWeek {
+    if (weeks < 8) return null;
+    final average = (workouts / weeks).round();
+    return average < 2 ? null : average;
   }
 
   int get weekStreak => bestRun.weeks;
@@ -335,6 +367,19 @@ class YearlyWrap {
   int? get powerHour {
     final hour = _winner(hours);
     return hour != null && hours[hour] * 5 >= workouts ? hour : null;
+  }
+
+  /// Which half of [powerHour] nearly all its workouts started in: 0 for the
+  /// first, 1 for the second, null when it was mixed.
+  int? get powerHalf {
+    final hour = powerHour;
+    if (hour == null || firstHalves.length != 24) return null;
+    final first = firstHalves[hour] / hours[hour];
+    return first >= .8
+        ? 0
+        : first <= .2
+            ? 1
+            : null;
   }
 
   /// The favourite weekday (0 is Monday), or null on a tie.

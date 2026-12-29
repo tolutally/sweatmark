@@ -104,6 +104,52 @@ void main() {
     expect(wrap.volumeKg, 2700);
   });
 
+  test('every day is marked, from the first one covered', () {
+    final whole = year([
+      lift('Jan', DateTime(2026, 1, 1, 7)),
+      lift('Dec', DateTime(2026, 12, 31, 7)),
+    ]);
+    expect(whole.dailySets.length, 365);
+    expect(whole.dailySets.first, 3);
+    expect(whole.dailySets.last, 3);
+    expect(whole.dailySets.where((n) => n > 0).length, 2);
+    final since = year([lift('Nov', DateTime(2026, 11, 1, 7))]);
+    expect(since.firstDay, DateTime(2026, 11, 1));
+    expect(since.dailySets.length, 61);
+  });
+
+  test('the power hour narrows to half an hour when nearly all fit in it', () {
+    YearlyWrap at(int Function(int) minute) => year([
+          for (var i = 0; i < 10; i++)
+            lift('W$i', DateTime(2026, 2, i + 1, 6, minute(i))),
+        ]);
+    expect(at((i) => i * 3).powerHalf, 0);
+    expect(at((i) => 30 + i).powerHalf, 1);
+    expect(at((i) => i * 6).powerHalf, isNull);
+  });
+
+  test('a typical week needs at least two workouts and eight weeks', () {
+    expect(year(everyWeek()).workoutsPerWeek, isNull);
+    expect(
+        year([
+          for (var d = 0; d < 360; d += 2)
+            lift('D$d', DateTime(2026, 1, 1 + d, 7))
+        ]).workoutsPerWeek,
+        3);
+    expect(
+        year([
+          for (var d = 1; d < 28; d++) lift('D$d', DateTime(2026, 12, d, 7))
+        ]).workoutsPerWeek,
+        isNull);
+  });
+
+  test('steps round down past a million', () {
+    expect(compactSteps(3142000), '3.1M+');
+    expect(compactSteps(2990000), '2.9M+');
+    expect(compactSteps(2000000), '2M+');
+    expect(compactSteps(495600), '496k');
+  });
+
   test('two equal months: neither is called the biggest', () {
     final wrap = year([
       lift('Jan', DateTime(2026, 1, 10, 7)),
@@ -411,7 +457,7 @@ void main() {
       await realFont();
       final wrap = year(history);
       final script = YearFilmScript.of(wrap);
-      Future<(Offset, double, double)> at(double t) async {
+      Future<(Offset, double, double)?> at(double t) async {
         await tester.pumpWidget(MaterialApp(
             theme: lightTheme,
             home: Material(
@@ -422,7 +468,11 @@ void main() {
                         weightUnit: unit,
                         displayName: 'Alexandria-Josephine Longsurname')))));
         expect(tester.takeException(), isNull, reason: 'at ${t}s');
-        // The film's own Drip is the last one drawn, except on the still card.
+        // The film's own Drip is the last one drawn; it leaves for the card.
+        if (find.byType(DripFill).evaluate().isEmpty) {
+          expect(script.scenes[script.at(t).index], YearScene.card);
+          return null;
+        }
         final drip = find.byType(DripFill).last;
         return (
           tester.getCenter(drip),
@@ -431,8 +481,9 @@ void main() {
         );
       }
 
-      void joined((Offset, double, double) a, (Offset, double, double) b,
+      void joined((Offset, double, double)? a, (Offset, double, double)? b,
           double far, double grow, double fill, String when) {
+        if (a == null || b == null) return;
         expect((b.$1 - a.$1).distance, lessThan(far), reason: when);
         expect((b.$2 - a.$2).abs(), lessThan(grow), reason: when);
         expect((b.$3 - a.$3).abs(), lessThan(fill), reason: when);
@@ -453,6 +504,7 @@ void main() {
       }
       await at(script.stillFrom + .5);
       expect(find.byType(YearlyWrapCard), findsOneWidget);
+      expect(find.byType(DripFill), findsNothing);
     });
   }
 
@@ -541,7 +593,8 @@ void main() {
           }
         }
       }
-      expect(find.text('You started\nsomething\nin 2026.'), findsOneWidget);
+      expect(find.text('Sam, you started'), findsOneWidget);
+      expect(find.text('something in 2026.'), findsOneWidget);
     }
   });
 
@@ -552,7 +605,9 @@ void main() {
         theme: lightTheme,
         home: Center(child: YearlyWrapCard(wrap: wrap, weightUnit: 'lb'))));
     await show(year(busyYear()));
-    expect(find.text('You made\n2026\ncount.'), findsOneWidget);
+    expect(find.text('You made'), findsOneWidget);
+    expect(find.text('2026 count.'), findsOneWidget);
+    expect(find.text('Now go even bigger in 2027.'), findsOneWidget);
     expect(find.text('week streak'), findsOneWidget);
     expect(find.text('lb lifted'), findsOneWidget);
     await show(year([
