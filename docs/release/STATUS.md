@@ -200,3 +200,16 @@ What to Test: Your 2026 wrap has a new look. Open it from Home, watch it to the 
 - Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d). Known bug: finished workouts are never copied to Apple Health, because the finish button uses finishWorkoutWithData, which skips that step.
 
 What to Test: Workouts now save with the day you actually train. If an older one shows the wrong day, open it, tap the three dots and choose Change Date.
+
+## December 29, 2026 — Apple Health copy / 1.5.0 (26)
+
+- Contents: finishing a workout copies it to Apple Health when Health is on. This fixes the known bug noted under build 25.
+- 454 Flutter tests passed on the same code (43343aa; the build commit d1efa30 only changes the build number). Analyzer: no errors or warnings.
+- In the iPhone simulator, the app's Health code saved a strength workout (once, though sent twice) and a cardio workout with its distance, and both were read back.
+- Signed archive build/ios/archive/SweatMark-26.xcarchive verified as 1.5.0 (26). Command-line upload succeeded on December 29, 2026.
+- Added to Family & Friends (external, 12 testers), testers notified; beta review approved at once. Status: Testing, expires in 90 days. Not added to Personal testing.
+- Limits: workouts finished before this build are not copied, and changing or deleting a workout later does not change its Health copy.
+- Still to confirm on a real phone: the Health copy, Change Date, and both wraps from build 24.
+- Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
+
+What to Test: Finished workouts now copy to Apple Health. Turn on Apple Health in Settings, finish a workout, then check that it shows in the Health app.
