@@ -189,3 +189,14 @@ What to Test: Open your 2026 wrap from Home. Watch it to the end, then share it 
 - Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
 
 What to Test: Your 2026 wrap has a new look. Open it from Home, watch it to the end, then share it as a video and as a picture.
+
+## December 29, 2026 — Workout dates / 1.5.0 (25)
+
+- Contents: a workout is dated by its first logged set, not by when it was opened, and moves to the later day when an unfinished one is trained again. Workout options gain Change Date for saved workouts.
+- 452 Flutter tests passed on the same code (f93445c; the build commit 5715d21 only changes the build number). Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-25.xcarchive verified as 1.5.0 (25). Command-line upload succeeded on December 29, 2026.
+- Added to Family & Friends (external, 11 testers), testers notified; beta review approved at once. Status: Testing, expires in 90 days. Not added to Personal testing.
+- Still to confirm on a real phone: Change Date on a saved workout, and both wraps from build 24.
+- Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d). Known bug: finished workouts are never copied to Apple Health, because the finish button uses finishWorkoutWithData, which skips that step.
+
+What to Test: Workouts now save with the day you actually train. If an older one shows the wrong day, open it, tap the three dots and choose Change Date.
