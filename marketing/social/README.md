@@ -18,7 +18,7 @@ Everything to paste in while creating the accounts. Images are in this folder:
    - Name: **SweatMark**
    - Category: *App Page* (or *Health & Wellness Website*)
    - Add the profile picture, cover, bio, website and contact email.
-2. **Instagram account.** Sign up with the brand email and pick the handle (see below).
+2. **Instagram account.** Sign up with the brand email and handle `@sweatmark`.
    - Then Settings → *Account type and tools* → **Switch to professional account** → **Creator**, or Business if you plan to run ads soon.
    - Category: *App Page*.
 3. **Link Instagram and Facebook.** In **Meta Business Suite** (business.facebook.com), go to Settings → Accounts → Instagram accounts → Connect. This gives you one inbox, cross-posting, scheduling and ads from one place.
@@ -27,12 +27,8 @@ Everything to paste in while creating the accounts. Images are in this folder:
 
 ## Handle
 
-Check these in order and take the first one that's free on **both** platforms:
-
-1. `@sweatmark`
-2. `@sweatmarkapp`
-3. `@getsweatmark`
-4. `@sweatmark.app`
+**Chosen: `@sweatmark`** on Instagram, and `facebook.com/sweatmark` as the Page username (Page → Settings → Username).
+If it's taken on either platform, fall back to `@sweatmarkapp` on **both**, so the handles match.
 
 ## Bio
 
