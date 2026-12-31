@@ -1,5 +1,8 @@
 import 'widgets/personal_records.dart';
+import 'widgets/drip_celebration.dart';
 import 'package:flutter/material.dart';
+import 'services/gym_buddy.dart';
+import 'services/tip_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -22,7 +25,9 @@ import 'data/exercise_catalog.dart';
 import 'data/exercise_db_repository.dart';
 import 'widgets/app_shell.dart';
 import 'screens/auth_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'theme/app_theme.dart';
+import 'widgets/keyboard_done_bar.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,6 +78,12 @@ void main() async {
   } catch (e) {
     print('NotificationService initialization error: $e');
   }
+
+  // Which Drip shows up, ready before the first screen draws one.
+  await GymBuddy.load();
+
+  // Read which micro tips were already closed; not awaited, they wait.
+  TipService.instance.load();
 
   runApp(const SweatMarkApp());
 }
@@ -147,7 +158,7 @@ class _SessionAppState extends State<_SessionApp> {
           value: Theme.of(context).brightness == Brightness.dark
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark,
-          child: child!,
+          child: KeyboardDoneBar(child: child!),
         ),
         home: const AuthWrapper(),
       ),
@@ -180,6 +191,8 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     });
   }
 
+  String? _celebratedWorkout;
+
   void _setupListeners() {
     final auth = context.read<AuthNotifier>();
     if (!auth.isAuthenticated) return;
@@ -191,6 +204,15 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     _workoutNotifier!.onPersonalRecords = (newPRs) {
       if (!mounted) return;
       final settings = context.read<SettingsNotifier>();
+      // The first PR of a workout gets the full-screen moment; later ones get
+      // the small message, so training isn't stopped again and again.
+      if (_celebratedWorkout != newPRs.first.workoutId) {
+        _celebratedWorkout = newPRs.first.workoutId;
+        showDripCelebration(
+            context, recordMoment(newPRs, settings.weightSuffix),
+            haptics: settings.hapticFeedbackEnabled);
+        return;
+      }
       final message = newPRs
           .map((r) =>
               'New PR! ${r.exerciseName} · ${r.label(settings.weightSuffix)}')
@@ -198,7 +220,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       if (settings.hapticFeedbackEnabled) HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: RecordCelebration(message),
-        backgroundColor: AppDesign.of(context).recordContainer,
+        backgroundColor: RecordCelebration.background(context),
         duration: const Duration(seconds: 4),
         behavior: SnackBarBehavior.floating,
       ));
@@ -227,12 +249,47 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final authNotifier = context.watch<AuthNotifier>();
 
-    // Show auth screen if not authenticated
+    // Signed out: the intro pages once per device, then sign-up.
     if (!authNotifier.isAuthenticated) {
-      return const AuthScreen();
+      return const SignedOutFlow();
     }
 
     // Show main app if authenticated
     return const AppShell();
+  }
+}
+
+class SignedOutFlow extends StatefulWidget {
+  const SignedOutFlow({super.key});
+
+  @override
+  State<SignedOutFlow> createState() => _SignedOutFlowState();
+}
+
+class _SignedOutFlowState extends State<SignedOutFlow> {
+  bool? _showIntro;
+
+  @override
+  void initState() {
+    super.initState();
+    OnboardingScreen.hasBeenSeen().then((seen) {
+      if (mounted) setState(() => _showIntro = !seen);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showIntro = _showIntro;
+    if (showIntro == null) {
+      return ColoredBox(color: Theme.of(context).colorScheme.surface);
+    }
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      child: showIntro
+          ? OnboardingScreen(
+              key: const ValueKey('intro'),
+              onDone: () => setState(() => _showIntro = false))
+          : const AuthScreen(key: ValueKey('auth')),
+    );
   }
 }

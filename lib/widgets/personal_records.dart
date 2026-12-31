@@ -7,6 +7,8 @@ import '../state/settings_notifier.dart';
 import '../services/pr_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/exercise_progress_screen.dart';
+import 'drip.dart';
+import 'drip_celebration.dart';
 
 class BestRecordBadge extends StatelessWidget {
   final String exerciseId;
@@ -18,10 +20,8 @@ class BestRecordBadge extends StatelessWidget {
     final unit = context.watch<SettingsNotifier>().weightSuffix;
     if (records.isEmpty) return const SizedBox.shrink();
     return Text(records.map((r) => '🏆 Best: ${r.label(unit)}').join('\n'),
-        style: TextStyle(
-            fontSize: 13,
-            color: AppDesign.of(context).record,
-            fontWeight: FontWeight.w600));
+        style: const TextStyle(
+            fontSize: 13, color: AppColors.coral, fontWeight: FontWeight.w600));
   }
 }
 
@@ -34,18 +34,18 @@ class SetRecordBadge extends StatelessWidget {
     final matches = context.watch<WorkoutNotifier>().activeRecords.where((r) =>
         r.exerciseId == exerciseId && r.setIndex == setIndex && !r.isBaseline);
     if (matches.isEmpty) return const SizedBox.shrink();
-    final design = AppDesign.of(context);
-    return Padding(
-        padding: const EdgeInsets.only(right: 4),
+    return const Padding(
+        padding: EdgeInsets.only(right: 4),
         child: Tooltip(
             message: 'New PR',
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.emoji_events_rounded, size: 16, color: design.record),
+              Icon(Icons.emoji_events_rounded,
+                  size: 16, color: AppColors.coral),
               Text('New PR',
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: design.record)),
+                      color: AppColors.coral)),
             ])));
   }
 }
@@ -166,25 +166,57 @@ class RecordList extends StatelessWidget {
   }
 }
 
-/// Small, finite celebration within the snackbar; no full-screen interruption.
+/// The full-screen moment for records that were just beaten.
+CelebrationMoment recordMoment(List<PersonalRecord> records, String unit) {
+  final record = records.first;
+  final before = record.previous;
+  return CelebrationMoment(
+    title: 'New PR!',
+    subject: record.exerciseName,
+    result: record.label(unit),
+    detail: records.length > 1
+        ? 'and ${records.length - 1} more'
+        : before == null
+            ? null
+            : 'Before: ${before.label(unit)}',
+  );
+}
+
+/// Drip cheers beside the message, with a short confetti burst, inside the
+/// snackbar; no full-screen interruption.
 class RecordCelebration extends StatelessWidget {
   final String message;
   const RecordCelebration(this.message, {super.key});
+
+  /// The snackbar colour that goes with this content: soft lavender, or a
+  /// lavender-tinted dark card in dark mode.
+  static Color background(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? Theme.of(context).colorScheme.primaryContainer
+          : AppColors.paleLavender;
+
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.of(context).disableAnimations;
-    final text = Text(message,
-        style: TextStyle(color: AppDesign.of(context).onRecordContainer));
-    final palette = [
-      AppDesign.of(context).record,
-      Theme.of(context).colorScheme.secondary,
-      AppDesign.of(context).onRecordContainer
-    ];
-    if (reduced) return text;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final content = Row(children: [
+      const ExcludeSemantics(child: Drip(mood: DripMood.cheer, size: 60)),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(message,
+            style: TextStyle(
+                color: dark ? Colors.white : AppColors.ink,
+                fontSize: 15.5,
+                height: 1.3,
+                fontWeight: FontWeight.w600)),
+      ),
+    ]);
+    const palette = [AppColors.lavender, AppColors.lime, AppColors.coral];
+    if (reduced) return content;
     return TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 1100),
-        child: text,
+        child: content,
         builder: (_, progress, child) => CustomPaint(
             foregroundPainter: _Confetti(progress, palette),
             child: Padding(

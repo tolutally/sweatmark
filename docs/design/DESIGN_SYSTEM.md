@@ -17,7 +17,7 @@ The app follows system light/dark appearance. `lib/theme/app_theme.dart` is the 
 | Decorative lime | #D4F120 | #D4F120 |
 | Decorative coral | #FF555D | #FF555D |
 
-The lavender and pale surfaces are sampled from the supplied activity/journal screenshots: #A893F0 is the dominant lavender, #F7F6F9 the panel, #F8F5FE the tinted inset, and #E6DFFB the selected surface. Use `AppColors.lavender` for decorative fills, charts, and selected switch/checkbox tracks. The darker `primary` is for readable text links and focus, not a substitute for reference lavender. Pair containers with their matching `on…Container` foregrounds. Green means completed/success; gold marks personal records; red means error/destructive. Never communicate state with color alone. Charts use the theme's ordered six-color palette and accompanying labels/values.
+The lavender and pale surfaces are sampled from the supplied activity/journal screenshots: #A893F0 is the dominant lavender, #F7F6F9 the panel, #F8F5FE the tinted inset, and #E6DFFB the selected surface. Use `AppColors.lavender` for decorative fills, charts, and selected switch/checkbox tracks. Main buttons are lavender with ink text in light and dark mode; lime is for wins and results, and black is not used for buttons. The darker `primary` is for readable text links and focus, not a substitute for reference lavender. Pair containers with their matching `on…Container` foregrounds. Green means completed/success; gold marks personal records; red means error/destructive. Never communicate state with color alone. Charts use the theme's ordered six-color palette and accompanying labels/values.
 
 ## Typography and geometry
 

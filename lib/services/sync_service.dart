@@ -107,6 +107,12 @@ class SyncService with WidgetsBindingObserver {
     _retry();
   }
 
+  Future<void> moveWorkout(WorkoutLog from, WorkoutLog to) async {
+    if (_disposed) return;
+    await _storageService.moveWorkout(from, to);
+    _retry();
+  }
+
   Future<List<WorkoutLog>> getWorkouts(String? userId) async {
     if (_disposed || (userId != null && userId != this.userId)) return [];
     if (_isCurrentAccount) {

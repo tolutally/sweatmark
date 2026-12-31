@@ -3,27 +3,141 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/exercise_model.dart';
+import '../models/health_activity.dart';
 import '../models/monthly_stats.dart';
+import '../models/monthly_wrap.dart';
+import '../models/yearly_wrap.dart';
 import '../models/user_settings.dart';
-import '../models/workout_model.dart';
+import '../services/apple_health_service.dart';
 import '../services/pr_service.dart';
+import '../state/auth_notifier.dart';
 import '../state/exercise_db_notifier.dart';
 import '../state/settings_notifier.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
+import '../widgets/apple_health_activity.dart';
+import '../widgets/drip_empty.dart';
 import '../widgets/personal_records.dart';
 import 'exercise_progress_screen.dart';
-import 'workout_detail_screen.dart';
+import 'wrap_film_screen.dart';
+import 'year_film_screen.dart';
+import '../widgets/drip.dart';
+import '../widgets/wrap_launcher.dart';
+import '../state/navigation/tab_navigation_notifier.dart';
 
 class StatsScreen extends StatefulWidget {
-  const StatsScreen({super.key});
+  /// Replaceable in tests; default is Apple Health on iPhone.
+  final Future<HealthSummary?> Function(
+      String? uid, DateTime start, DateTime end)? healthReader;
+  final Future<bool> Function(String uid)? healthConnect;
+  final bool? healthAvailable;
+
+  /// Current time; replaceable in tests.
+  final DateTime Function()? clock;
+
+  const StatsScreen(
+      {super.key,
+      this.healthReader,
+      this.healthConnect,
+      this.healthAvailable,
+      this.clock});
   @override
   State<StatsScreen> createState() => _StatsScreenState();
 }
 
 class _StatsScreenState extends State<StatsScreen> {
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime get _now => (widget.clock ?? DateTime.now)();
+  late DateTime _month = DateTime(_now.year, _now.month);
   bool _year = false;
+
+  // Apple Health for the shown period, loaded once per period and account.
+  String? _healthKey;
+  HealthSummary? _health;
+  bool _healthLoading = false;
+  bool _connecting = false;
+  // Logged workouts that use a same-day Apple Watch workout's time.
+  Map<String, HealthActivity> _watch = const {};
+
+  bool get _healthAvailable =>
+      widget.healthAvailable ?? AppleHealthService.instance.isAvailable;
+
+  @override
+  void initState() {
+    super.initState();
+    AppleHealthService.instance.changes.addListener(_healthChanged);
+  }
+
+  @override
+  void dispose() {
+    AppleHealthService.instance.changes.removeListener(_healthChanged);
+    super.dispose();
+  }
+
+  // Health was turned on or off elsewhere, such as in Settings.
+  void _healthChanged() {
+    if (mounted) setState(() => _healthKey = null);
+  }
+
+  void _ensureHealth(String? uid, DateTime start, DateTime end) {
+    final key = '$uid|${start.toIso8601String()}|${end.toIso8601String()}';
+    if (key == _healthKey) return;
+    _healthKey = key;
+    _healthLoading = true;
+    final reader =
+        widget.healthReader ?? AppleHealthService.instance.readActivity;
+    reader(uid, start, end).then((summary) {
+      if (!mounted || _healthKey != key) return;
+      setState(() {
+        _health = summary;
+        _healthLoading = false;
+      });
+    }, onError: (Object error) {
+      if (!mounted || _healthKey != key) return;
+      setState(() {
+        _health = null;
+        _healthLoading = false;
+      });
+    });
+  }
+
+  Future<void> _connectHealth(String? uid) async {
+    if (uid == null || _connecting) return;
+    setState(() => _connecting = true);
+    final on =
+        await (widget.healthConnect ?? AppleHealthService.instance.enable)(uid);
+    if (!mounted) return;
+    setState(() {
+      _connecting = false;
+      _healthKey = null; // read again with the new permission
+    });
+    if (!on) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Apple Health was not turned on. You can allow it in the Health app under Sharing → Apps.')));
+    }
+  }
+
+  Widget _healthCard(String? uid, UserSettings settings,
+          {required String period, required int days}) =>
+      AppleHealthActivity(
+        summary: _health,
+        loading: _healthLoading,
+        connecting: _connecting,
+        miles: settings.distanceUnit == DistanceUnit.miles,
+        watchTimed: _watch.length,
+        period: period,
+        periodDays: days,
+        onConnect: uid == null ? null : () => _connectHealth(uid),
+      );
+
+  /// What the Health totals cover: "Nov 1–11", "2026 so far", "October 2026".
+  String _healthPeriod(bool current, DateTime now) {
+    if (!current) return _period;
+    if (_year) return '${_month.year} so far';
+    final month = DateFormat('MMM').format(_month);
+    return now.day == 1 ? '$month 1' : '$month 1–${now.day}';
+  }
+
   String get _period =>
       _year ? '${_month.year}' : DateFormat('MMMM yyyy').format(_month);
   ColorScheme get colors => Theme.of(context).colorScheme;
@@ -156,119 +270,6 @@ class _StatsScreenState extends State<StatsScreen> {
                                     backgroundColor: panel)))
                       ])))));
 
-  Widget _entries(MonthlyStats data, Map<String, Exercise> catalog,
-      {bool cardio = false, int? limit}) {
-    final workouts = data.loggedWorkouts
-        .where((w) =>
-            !cardio ||
-            w.exercises.any((e) =>
-                MonthlyStats.isCardio(e, catalog[e.exerciseId]) &&
-                e.sets.any((s) => s.isCompleted && !s.isSuperSetRest)))
-        .take(limit ?? data.loggedWorkouts.length)
-        .toList();
-    return _surface(
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(cardio ? 'Logged cardio' : 'Logged workouts',
-              style:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 16),
-          if (workouts.isEmpty) _note('No entries in this period.'),
-          for (var index = 0; index < workouts.length; index++) ...[
-            if (index > 0) const SizedBox(height: 12),
-            _loggedCard(workouts[index], catalog, cardio: cardio),
-          ]
-        ]),
-        color: panel);
-  }
-
-  Widget _loggedCard(WorkoutLog workout, Map<String, Exercise> catalog,
-      {bool cardio = false}) {
-    final completedSets = workout.exercises
-        .expand((e) => e.sets)
-        .where((s) => s.isCompleted && !s.isSuperSetRest)
-        .length;
-    final exercises = workout.exercises.where((e) =>
-        MonthlyStats.isCardio(e, catalog[e.exerciseId]) &&
-        e.sets.any((s) => s.isCompleted && !s.isSuperSetRest));
-    return _surface(
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Material(
-              color: Colors.transparent,
-              child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) =>
-                              WorkoutDetailScreen(workout: workout))),
-                  child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(children: [
-                        _icon(
-                            cardio
-                                ? Icons.directions_run_rounded
-                                : Icons.fitness_center_outlined,
-                            cardio ? AppColors.lime : AppColors.lavender),
-                        const SizedBox(width: 12),
-                        Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(workout.workoutName,
-                                  style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w500)),
-                              const SizedBox(height: 3),
-                              _note(
-                                  'Logged ${DateFormat('MMM d, yyyy · h:mm a').format(workout.timestamp.toLocal())}')
-                            ])),
-                        const SizedBox(width: 4),
-                        Container(
-                            width: 34,
-                            height: 40,
-                            decoration: BoxDecoration(
-                                color: softLavender,
-                                borderRadius: BorderRadius.circular(16)),
-                            child: Icon(Icons.chevron_right_rounded,
-                                color: colors.onSurface, size: 20))
-                      ])))),
-          Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Divider(height: 1, color: softLavender)),
-          _metrics([
-            _metric(
-                workout.durationSeconds > 0
-                    ? _time(workout.durationSeconds)
-                    : '—',
-                workout.durationSeconds > 0
-                    ? 'workout time'
-                    : 'Duration not recorded',
-                Icons.timer_outlined),
-            _metric('$completedSets', 'completed sets',
-                Icons.fitness_center_outlined)
-          ]),
-          if (cardio)
-            for (final exercise in exercises) ...[
-              const SizedBox(height: 16),
-              Text(
-                  exercise.exerciseName ??
-                      catalog[exercise.exerciseId]?.name ??
-                      'Cardio exercise',
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w500)),
-              const SizedBox(height: 4),
-              _note(
-                  'Average HR: ${exercise.averageHeartRate == null ? 'Not recorded' : '${exercise.averageHeartRate} bpm'} · Effort: ${exercise.intensity ?? 'Not recorded'}'),
-              for (final set in exercise.sets
-                  .where((s) => s.isCompleted && !s.isSuperSetRest))
-                _note(
-                    '${set.durationSeconds == null ? 'Time not recorded' : _time(set.durationSeconds!)} · ${set.distance == null ? 'Distance not recorded' : '${set.distance} ${set.distanceUnit ?? '(unit not recorded)'}'}'),
-            ]
-        ]),
-        padding: 14,
-        radius: 26);
-  }
-
   void _details(String title, List<Widget> content) {
     final period = _period;
     showModalBottomSheet<void>(
@@ -338,6 +339,129 @@ class _StatsScreenState extends State<StatsScreen> {
                 ])));
   }
 
+  /// Opens a month's shareable wrap. [load] builds it when tapped, so a
+  /// featured wrap can read that month's Apple Health first.
+  Widget _wrapButton(DateTime month, Future<MonthlyWrap> Function() load,
+      UserSettings settings,
+      {bool featured = false}) {
+    final name = DateFormat('MMMM').format(month);
+    return Material(
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(25),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+            onTap: () async {
+              final wrap = await load();
+              if (!mounted) return;
+              markWrapWatched(context, month);
+              await showWrapFilm(context, wrap,
+                  weightUnit:
+                      settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
+                  miles: settings.distanceUnit == DistanceUnit.miles);
+            },
+            child: Semantics(
+                button: true,
+                child: Padding(
+                    padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+                    child: Row(children: [
+                      _icon(Icons.auto_awesome_rounded, AppColors.lime,
+                          size: 36),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(
+                                featured
+                                    ? 'Your $name wrap is ready'
+                                    : 'Your $name wrap',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500)),
+                            const SizedBox(height: 2),
+                            Text(
+                                featured
+                                    ? 'See how last month went and share it'
+                                    : 'Your month in one card, ready to share',
+                                style: const TextStyle(
+                                    color: Color(0xFFB8B3C2), fontSize: 13)),
+                          ])),
+                      const Icon(Icons.chevron_right_rounded,
+                          size: 20, color: Colors.white70)
+                    ])))));
+  }
+
+  bool _openingYear = false;
+
+  /// Opens a year's wrap once [load] has its numbers; a second tap while it
+  /// loads does nothing.
+  Future<void> _openYear(
+      Future<YearlyWrap> Function() load, UserSettings settings) async {
+    if (_openingYear) return;
+    setState(() => _openingYear = true);
+    try {
+      final wrap = await load();
+      if (!mounted || wrap.isEmpty) return;
+      markWrapWatched(context, DateTime(wrap.year, DateTime.december));
+      await showYearFilm(context, wrap,
+          weightUnit: settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
+          miles: settings.distanceUnit == DistanceUnit.miles);
+    } finally {
+      if (mounted) setState(() => _openingYear = false);
+    }
+  }
+
+  Widget _yearWrapButton(
+          int year, Future<YearlyWrap> Function() load, UserSettings settings,
+          {bool featured = false}) =>
+      Material(
+          key: const ValueKey('stats-year-wrap'),
+          color: AppColors.paleLavender,
+          borderRadius: BorderRadius.circular(25),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+              onTap: () => _openYear(load, settings),
+              child: Semantics(
+                  button: true,
+                  child: Padding(
+                      padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+                      child: Row(children: [
+                        // The same still, flexing Drip as Home's wrap card.
+                        ExcludeSemantics(
+                            child: MediaQuery(
+                                data: MediaQuery.of(context)
+                                    .copyWith(disableAnimations: true),
+                                child: const Drip(
+                                    size: 48, mood: DripMood.cheer))),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(
+                                  featured
+                                      ? 'Your $year wrap is ready'
+                                      : 'Your $year wrap',
+                                  style: const TextStyle(
+                                      color: AppColors.ink,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              const Text('Watch your year in one film',
+                                  style: TextStyle(
+                                      color: AppColors.ink, fontSize: 13)),
+                            ])),
+                        SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: _openingYear
+                                ? const CircularProgressIndicator(
+                                    strokeWidth: 2.5, color: AppColors.ink)
+                                : const Icon(Icons.chevron_right_rounded,
+                                    size: 20, color: AppColors.ink))
+                      ])))));
+
   Widget _tile(String title, String value, String subtitle, IconData icon,
           Color accent, VoidCallback tap) =>
       Material(
@@ -376,7 +500,7 @@ class _StatsScreenState extends State<StatsScreen> {
                           ])))));
 
   Future<void> _pickPeriod() async {
-    final now = DateTime.now();
+    final now = _now;
     final chosen = await showDatePicker(
         context: context,
         initialDate: _month.isAfter(now) ? now : _month,
@@ -648,7 +772,7 @@ class _StatsScreenState extends State<StatsScreen> {
             padding: 12),
         const SizedBox(height: 14),
         _note(
-            'Includes rest. ${data.timedWorkouts} of ${data.workouts} workouts have recorded durations. Missing durations are excluded from the average.')
+            'Includes rest. ${data.timedWorkouts} of ${data.workouts} workouts have recorded durations. Missing durations are excluded from the average.${data.watchTimedWorkouts > 0 ? ' ${data.watchTimedWorkouts} use Apple Watch time from the same day.' : ''}')
       ]),
       color: panel);
 
@@ -672,11 +796,33 @@ class _StatsScreenState extends State<StatsScreen> {
         e.id: e
     };
     final settings = context.watch<SettingsNotifier>().userSettings;
-    final now = DateTime.now();
+    final uid = context.watch<AuthNotifier?>()?.user?.uid;
+    final source = settings.cardioSource;
+    final now = _now;
     final current =
         _month.year == now.year && (_year || _month.month == now.month);
+    final useHealth = _healthAvailable && source.usesHealth;
+    final periodStart =
+        _year ? DateTime(_month.year) : DateTime(_month.year, _month.month);
+    final periodNext = _year
+        ? DateTime(_month.year + 1)
+        : DateTime(_month.year, _month.month + 1);
+    // Keep "now" stable within a minute so rebuilds do not read again.
+    final cap = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    final periodEnd = periodNext.isAfter(cap) ? cap : periodNext;
+    if (useHealth) _ensureHealth(uid, periodStart, periodEnd);
+    final health = useHealth && !_healthLoading ? _health : null;
+    _watch = health == null
+        ? const {}
+        : health.watchTimes(history.where((w) =>
+            !w.isTestData &&
+            !w.timestamp.toLocal().isBefore(periodStart) &&
+            w.timestamp.toLocal().isBefore(periodEnd)));
     final data = MonthlyStats.calculate(history, _month,
-        catalog: catalog, now: now, year: _year);
+        catalog: catalog,
+        now: now,
+        year: _year,
+        durations: {for (final e in _watch.entries) e.key: e.value.seconds});
     final previousMonth = _year
         ? DateTime(_month.year - 1, now.month)
         : DateTime(_month.year, _month.month - 1);
@@ -701,6 +847,116 @@ class _StatsScreenState extends State<StatsScreen> {
                 1
             : now.day)
         : data.dailyWorkouts.length;
+    // Featured on its own month from the 28th, then on the next to the 6th.
+    final featuredMonth =
+        !_year && current ? MonthlyWrap.featuredMonth(now) : null;
+    // Past months keep their wraps; this month's is the featured one.
+    final wrap = _year || current || !MonthlyWrap.isReady(_month, now)
+        ? null
+        : MonthlyWrap.from(
+            month: _month,
+            stats: data,
+            previous: previous,
+            records: allRecords,
+            now: now,
+            catalog: catalog,
+            health: health);
+    Future<MonthlyWrap> featuredWrap(DateTime month) async {
+      final next = DateTime(month.year, month.month + 1);
+      HealthSummary? monthHealth;
+      if (useHealth) {
+        try {
+          monthHealth = await (widget.healthReader ??
+                      AppleHealthService.instance.readActivity)(
+                  uid, month, next.isAfter(cap) ? cap : next)
+              .timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+      return MonthlyWrap.from(
+          month: month,
+          stats: MonthlyStats.calculate(history, month,
+              catalog: catalog, now: now),
+          previous: MonthlyStats.calculate(
+              history, DateTime(month.year, month.month - 1),
+              catalog: catalog, now: now),
+          records: allRecords,
+          now: now,
+          catalog: catalog,
+          health: monthHealth);
+    }
+
+    // The year's wrap is December's: featured on the same days, and kept on
+    // its year and its December.
+    Future<YearlyWrap> yearWrap(int year) async {
+      final from = YearlyWrap.startedIn(year, history, now) ?? DateTime(year);
+      final next = DateTime(year + 1);
+      var watch = const <String, int>{};
+      HealthSummary? summary;
+      if (useHealth) {
+        try {
+          summary = await (widget.healthReader ??
+                      AppleHealthService.instance.readActivity)(
+                  uid, from, next.isAfter(cap) ? cap : next)
+              .timeout(const Duration(seconds: 15));
+          watch = {
+            if (summary != null)
+              for (final e in summary
+                  .watchTimes(history.where((w) =>
+                      !w.isTestData && w.timestamp.toLocal().year == year))
+                  .entries)
+                e.key: e.value.seconds
+          };
+        } catch (_) {}
+      }
+      return YearlyWrap.from(
+          year: year,
+          history: history,
+          now: now,
+          catalog: catalog,
+          durations: watch,
+          health: summary);
+    }
+
+    bool trainedIn(int year) =>
+        MonthlyStats.calculate(history, DateTime(year),
+                catalog: catalog, now: now, year: true)
+            .workouts >
+        0;
+    final featuredYear = current ? YearlyWrap.featuredYear(now) : null;
+    final yearToShow = (_year || MonthlyWrap.isYears(_month)) &&
+            YearlyWrap.isReady(_month.year, now)
+        ? _month.year
+        : featuredYear;
+    final hasYear = yearToShow != null && trainedIn(yearToShow);
+
+    // A wrap asked for elsewhere (a notification, the Home card) opens here.
+    final navigation = context.watch<TabNavigationNotifier?>();
+    if (navigation?.pendingWrap != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final month = navigation!.takePendingWrap();
+        if (month == null || !mounted) return;
+        final wrap = await featuredWrap(month);
+        if (!mounted || wrap.isEmpty) return;
+        markWrapWatched(context, month);
+        await showWrapFilm(context, wrap,
+            weightUnit: settings.weightUnit == WeightUnit.lb ? 'lb' : 'kg',
+            miles: settings.distanceUnit == DistanceUnit.miles);
+      });
+    }
+    if (navigation?.pendingYear != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final year = navigation!.takePendingYear();
+        if (year == null || !mounted) return;
+        _openYear(() => yearWrap(year), settings);
+      });
+    }
+    final hasFeatured = featuredMonth != null &&
+        MonthlyStats.calculate(history, featuredMonth,
+                    catalog: catalog, now: now)
+                .workouts >
+            0;
+    Widget healthCard() => _healthCard(uid, settings,
+        period: _healthPeriod(current, now), days: days);
     final cardioEntries = data.loggedWorkouts
         .expand((w) => w.exercises)
         .where((e) =>
@@ -724,9 +980,7 @@ class _StatsScreenState extends State<StatsScreen> {
         if (MonthlyStats.isCardio(exercise, catalog[exercise.exerciseId])) {
           continue;
         }
-        final count = exercise.sets
-            .where((s) => s.isCompleted && !s.isSuperSetRest)
-            .length;
+        final count = exercise.sets.where((s) => s.isWorkingSet).length;
         if (count == 0) continue;
         strength[exercise.exerciseId] = (
           name: exercise.exerciseName ??
@@ -918,16 +1172,14 @@ class _StatsScreenState extends State<StatsScreen> {
           'completed this ${_year ? 'year' : 'month'}',
           Icons.fitness_center_outlined,
           AppColors.lavender,
-          () => _details('Workouts',
-              [overview, _activityChart(data, now), _entries(data, catalog)])),
+          () => _details('Workouts', [overview, _activityChart(data, now)])),
       _tile(
           'Time',
           data.timedWorkouts == 0 ? '—' : _time(data.totalSeconds),
           'total workout time',
           Icons.timer_outlined,
           AppColors.paleLavender,
-          () => _details(
-              'Workout time', [_timeOverview(data), _entries(data, catalog)])),
+          () => _details('Workout time', [_timeOverview(data)])),
       _tile(
           'Personal Records',
           '${recentRecords.length}',
@@ -963,14 +1215,33 @@ class _StatsScreenState extends State<StatsScreen> {
           Icons.fitness_center_rounded,
           AppColors.lavender,
           () => _details('Strength & holds', [strengthDetails])),
-      _tile(
-          'Cardio',
-          '${data.cardioSessions}',
-          'workouts with cardio',
-          Icons.directions_run_rounded,
-          AppColors.coral,
-          () => _details('Cardio',
-              [cardioDetails, _entries(data, catalog, cardio: true)])),
+      if (useHealth && !source.usesLogs)
+        _tile(
+            'Cardio',
+            health == null || health.isEmpty
+                ? '—'
+                : health.distanceKm > 0
+                    ? '${(health.distanceKm / (distanceUnit == 'mi' ? 1.609344 : 1)).toStringAsFixed(1)} $distanceUnit'
+                    : NumberFormat.decimalPattern().format(health.steps ?? 0),
+            health == null
+                ? 'connect Apple Health'
+                : health.distanceKm > 0
+                    ? 'walked and run this ${_year ? 'year' : 'month'}'
+                    : 'steps this ${_year ? 'year' : 'month'}',
+            Icons.directions_run_rounded,
+            AppColors.coral,
+            () => _details('Cardio', [healthCard()]))
+      else
+        _tile(
+            'Cardio',
+            '${data.cardioSessions}',
+            'workouts with cardio',
+            Icons.directions_run_rounded,
+            AppColors.coral,
+            () => _details('Cardio', [
+                  cardioDetails,
+                  if (useHealth) healthCard(),
+                ])),
       _tile(
           'Muscles',
           '${muscles.where((e) => e.key != 'Unspecified').length}',
@@ -1017,8 +1288,32 @@ class _StatsScreenState extends State<StatsScreen> {
                             const Icon(Icons.calendar_month_outlined, size: 20))
                   ]),
                   const SizedBox(height: 20),
+                  if (history.isEmpty) ...[
+                    _surface(
+                        const DripEmpty(
+                            title: 'Your numbers start here',
+                            text:
+                                'Finish your first workout and I’ll start counting.'),
+                        color: panel),
+                    const SizedBox(height: 18),
+                  ],
                   _periodControl(current, now),
                   const SizedBox(height: 18),
+                  if (hasYear) ...[
+                    _yearWrapButton(
+                        yearToShow, () => yearWrap(yearToShow), settings,
+                        featured: yearToShow == featuredYear),
+                    const SizedBox(height: 18),
+                  ],
+                  if (wrap != null && !wrap.isEmpty) ...[
+                    _wrapButton(_month, () async => wrap, settings),
+                    const SizedBox(height: 18),
+                  ] else if (hasFeatured) ...[
+                    _wrapButton(featuredMonth,
+                        () => featuredWrap(featuredMonth), settings,
+                        featured: true),
+                    const SizedBox(height: 18),
+                  ],
                   _surface(
                       Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1051,8 +1346,10 @@ class _StatsScreenState extends State<StatsScreen> {
                       color: panel,
                       padding: 13,
                       radius: 30),
-                  const SizedBox(height: 18),
-                  _entries(data, catalog, limit: 3),
+                  if (useHealth) ...[
+                    const SizedBox(height: 18),
+                    healthCard(),
+                  ],
                   const SizedBox(height: 16),
                   Center(
                       child: _note(

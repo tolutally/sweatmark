@@ -1,0 +1,20 @@
+rules_version = '2';
+
+// Profile photos only. Each person reads and writes their own folder; the
+// app shows photos through download links, which don't go through these
+// rules. Everything else is closed.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/profile/{file} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

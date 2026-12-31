@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import '../widgets/duration_editor.dart';
 import '../widgets/exercise_media.dart';
+import '../models/exercise_model.dart';
 import '../models/weekly_progress.dart';
 import '../models/workout_model.dart';
 import '../models/workout_result.dart';
@@ -13,6 +15,7 @@ import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/round_back_button.dart';
 import 'active_workout_screen.dart';
+import 'workout_share_screen.dart';
 
 class WorkoutDetailScreen extends StatelessWidget {
   final WorkoutLog workout;
@@ -155,6 +158,39 @@ class WorkoutDetailScreen extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
+                  color: AppColors.lime.withValues(alpha: .35),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  PhosphorIconsBold.calendarBlank,
+                  color: Theme.of(context).colorScheme.onSurface,
+                  size: 20,
+                ),
+              ),
+              title: const Text(
+                'Change Date',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                'Move it to the day you trained',
+                style: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _changeDate(context);
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.errorContainer,
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -187,6 +223,58 @@ class WorkoutDetailScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _changeDate(BuildContext context) async {
+    final old = workout.timestamp.toLocal();
+    final now = DateTime.now();
+    final day = await showDatePicker(
+        context: context,
+        initialDate: old.isAfter(now) ? now : old,
+        firstDate: old.isBefore(DateTime(2000)) ? old : DateTime(2000),
+        lastDate: now,
+        helpText: 'What day did you train?');
+    if (day == null || !context.mounted) return;
+    final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(old),
+        helpText: 'What time did you start?');
+    if (time == null || !context.mounted) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final moved = await context.read<WorkoutNotifier>().updateWorkoutDate(
+          workout,
+          DateTime(day.year, day.month, day.day, time.hour, time.minute,
+              old.second, old.millisecond, old.microsecond));
+      if (!context.mounted || moved.id == workout.id) return;
+      // Workouts are found by their time, so show the moved one.
+      navigator.pushReplacement(PageRouteBuilder<Object?>(
+          transitionDuration: Duration.zero,
+          pageBuilder: (_, __, ___) =>
+              WorkoutDetailScreen(workout: moved, isEditable: isEditable)));
+      messenger.showSnackBar(SnackBar(
+          content: Text(
+              'Moved to ${DateFormat('EEE, MMM d · h:mm a').format(moved.timestamp.toLocal())}')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Could not change the date. Please try again.')));
+    }
+  }
+
+  Future<void> _editTime(BuildContext context, WorkoutLog current) async {
+    final seconds = await showDurationEditor(context, current.durationSeconds);
+    if (seconds == null || !context.mounted) return;
+    try {
+      await context
+          .read<WorkoutNotifier>()
+          .updateWorkoutDuration(current, seconds);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not save the time. Please try again.')));
+      }
+    }
   }
 
   void _showEditNotesDialog(BuildContext context) {
@@ -242,14 +330,12 @@ class WorkoutDetailScreen extends StatelessWidget {
 
   /// One recorded set in the terms it was logged; nothing is inferred. A
   /// missing weight unit is disclosed once per exercise, not on every set.
-  static String _setLabel(WorkoutSet set) {
+  static String _setLabel(WorkoutSet set, WorkoutExerciseLog exercise) {
     final parts = <String>[];
     final weighted = set.weight != null && set.weight! > 0;
     final unit = _unknownUnit(set) ? '' : ' ${set.weightUnit}';
-    if (weighted && (set.reps ?? 0) > 0) {
-      parts.add('${_number(set.weight!)}$unit × ${set.reps}');
-    } else if ((set.reps ?? 0) > 0) {
-      parts.add('${set.reps} reps');
+    if ((set.reps ?? 0) > 0) {
+      parts.add(exercise.setText(set, (w) => '${_number(w)}$unit'));
     } else if (weighted) {
       parts.add('${_number(set.weight!)}$unit');
     }
@@ -260,17 +346,23 @@ class WorkoutDetailScreen extends StatelessWidget {
     if ((set.durationSeconds ?? 0) > 0) {
       parts.add(_duration(set.durationSeconds!));
     }
-    // Machine settings from older cardio logs; speed has no saved unit.
-    if ((set.speed ?? 0) > 0) parts.add('speed ${_number(set.speed!)}');
+    // Cardio sessions save average speed in their distance unit; older logs
+    // saved a speed with no unit.
+    if ((set.speed ?? 0) > 0) {
+      parts.add(switch (set.distanceUnit) {
+        'mi' => '${_number(set.speed!)} mph',
+        'km' => '${_number(set.speed!)} km/h',
+        _ => 'speed ${_number(set.speed!)}',
+      });
+    }
     if ((set.incline ?? 0) > 0) parts.add('${_number(set.incline!)}% incline');
     if ((set.resistance ?? 0) > 0) parts.add('level ${set.resistance}');
+    if ((set.calories ?? 0) > 0) parts.add('${set.calories} kcal');
     return parts.isEmpty ? 'Not recorded' : parts.join(' · ');
   }
 
   static List<WorkoutSet> _completed(WorkoutExerciseLog exercise) =>
-      exercise.sets
-          .where((set) => set.isCompleted && !set.isSuperSetRest)
-          .toList();
+      exercise.sets.where((set) => set.isWorkingSet).toList();
 
   @override
   Widget build(BuildContext context) {
@@ -278,9 +370,13 @@ class WorkoutDetailScreen extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final workouts = context.watch<WorkoutNotifier>();
     final settings = context.watch<SettingsNotifier>();
-    final catalogNames = <String, String>{
-      for (final e in context.watch<ExerciseDbNotifier?>()?.exercises ?? [])
-        e.id: e.name
+    final catalog = {
+      for (final e in context.watch<ExerciseDbNotifier?>()?.exercises ??
+          const <Exercise>[])
+        e.id: e
+    };
+    final catalogNames = {
+      for (final entry in catalog.entries) entry.key: entry.value.name
     };
     // Edited notes live in history; prefer the stored copy of this workout.
     final current = workouts.workoutHistory
@@ -295,12 +391,13 @@ class WorkoutDetailScreen extends StatelessWidget {
       distanceUnit: settings.distanceSuffix,
       weeklyGoals: settings.userSettings.weeklyGoals,
       catalogNames: catalogNames,
+      catalog: catalog,
     );
     final exercises =
         current.exercises.where((e) => _completed(e).isNotEmpty).toList();
     final totalReps = [
       for (final exercise in exercises)
-        for (final set in _completed(exercise)) set.reps ?? 0
+        for (final set in _completed(exercise)) exercise.totalReps(set)
     ].fold<int>(0, (sum, reps) => sum + reps);
 
     // The week this workout belongs to, counted like the Home weekly goal.
@@ -404,6 +501,14 @@ class WorkoutDetailScreen extends StatelessWidget {
           title: const Text('Workout details',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
           actions: [
+            IconButton(
+              tooltip: 'Share workout',
+              onPressed: () => showWorkoutShare(context, result),
+              style: IconButton.styleFrom(
+                  backgroundColor: panel, minimumSize: const Size(48, 48)),
+              icon: const Icon(PhosphorIconsRegular.export),
+            ),
+            const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: IconButton(
@@ -575,21 +680,39 @@ class WorkoutDetailScreen extends StatelessWidget {
                                   for (final (label, value) in metrics)
                                     SizedBox(
                                       width: width,
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(label,
-                                                style: TextStyle(
-                                                    fontSize: 13,
-                                                    color: muted)),
-                                            const SizedBox(height: 2),
-                                            Text(value,
-                                                style: const TextStyle(
-                                                    fontSize: 20,
-                                                    fontWeight:
-                                                        FontWeight.w600)),
-                                          ]),
+                                      child: InkWell(
+                                        // The time can be corrected after
+                                        // the workout.
+                                        onTap: label == 'Duration'
+                                            ? () => _editTime(context, current)
+                                            : null,
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(children: [
+                                                Text(label,
+                                                    style: TextStyle(
+                                                        fontSize: 13,
+                                                        color: muted)),
+                                                if (label == 'Duration') ...[
+                                                  const SizedBox(width: 4),
+                                                  Icon(Icons.edit_outlined,
+                                                      size: 13,
+                                                      color: muted,
+                                                      semanticLabel:
+                                                          'Edit time'),
+                                                ],
+                                              ]),
+                                              const SizedBox(height: 2),
+                                              Text(value,
+                                                  style: const TextStyle(
+                                                      fontSize: 20,
+                                                      fontWeight:
+                                                          FontWeight.w600)),
+                                            ]),
+                                      ),
                                     ),
                                 ],
                               );
@@ -644,7 +767,7 @@ class WorkoutDetailScreen extends StatelessWidget {
                           name: exerciseDisplayName(exercise.exerciseId,
                               saved: exercise.exerciseName,
                               catalog: catalogNames),
-                          setLabel: _setLabel,
+                          setLabel: (set) => _setLabel(set, exercise),
                           unknownUnit: _completed(exercise).any(_unknownUnit),
                           accent: _ExerciseDetails
                               .accents[index % _ExerciseDetails.accents.length],
@@ -692,7 +815,7 @@ class _DayRing extends StatelessWidget {
           ),
           child: trained
               ? const Icon(Icons.check_rounded,
-                  size: 16, color: Color(0xFF6741B2))
+                  size: 16, color: AppColors.lavender)
               : null,
         ),
         const SizedBox(height: 8),

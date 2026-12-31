@@ -36,9 +36,12 @@ class StorageService {
 
   Future<T> _withWorkouts<T>(
       Future<T> Function(Map<String, dynamic>, String) action) async {
-    final path = await _account.filePath('workout_state.json');
-    final previous = _locks[path] ?? Future<void>.value();
+    // Join the queue before any await so actions run in call order. The user ID
+    // identifies the account file without waiting for its path to resolve.
+    final key = 'workout_state.json:$userId';
+    final previous = _locks[key] ?? Future<void>.value();
     final next = previous.then((_) async {
+      final path = await _account.filePath('workout_state.json');
       final file = File(path);
       Map<String, dynamic> state;
       if (await file.exists()) {
@@ -72,11 +75,11 @@ class StorageService {
       return action(state, path);
     });
     final tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    _locks[path] = tail;
+    _locks[key] = tail;
     try {
       return await next;
     } finally {
-      if (identical(_locks[path], tail)) _locks.remove(path);
+      if (identical(_locks[key], tail)) _locks.remove(key);
     }
   }
 
@@ -109,6 +112,32 @@ class StorageService {
           'revision': revision,
           'delete': delete,
           'workout': log.toJson()
+        };
+        await _writeState(state, path);
+      });
+
+  /// Saves [to] in place of [from] in one write, so a workout moved to
+  /// another time is never lost or kept twice.
+  Future<void> moveWorkout(WorkoutLog from, WorkoutLog to) =>
+      _withWorkouts((state, path) async {
+        final revision = (state['revision'] as int) + 1;
+        state['revision'] = revision;
+        state['deleted'] ??= <String, dynamic>{};
+        state['workouts'].remove(from.id);
+        state['deleted'][from.id] = true;
+        state['workouts'][to.id] = to.toJson();
+        state['deleted'].remove(to.id);
+        // The new copy syncs before the old one is removed from the cloud.
+        state['pending'].remove(from.id);
+        state['pending'][to.id] = {
+          'revision': revision,
+          'delete': false,
+          'workout': to.toJson()
+        };
+        state['pending'][from.id] = {
+          'revision': revision,
+          'delete': true,
+          'workout': from.toJson()
         };
         await _writeState(state, path);
       });

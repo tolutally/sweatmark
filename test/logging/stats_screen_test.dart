@@ -12,6 +12,11 @@ void main() {
     testWidgets(
         '$period calendar selection applies and cancel preserves period',
         (tester) async {
+// Drip keeps moving on an empty page, so nothing would ever settle.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -51,6 +56,10 @@ void main() {
 
   testWidgets('stats fits a narrow screen and month navigation stays bounded',
       (tester) async {
+// Drip keeps moving on an empty page, so nothing would ever settle.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

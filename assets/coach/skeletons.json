@@ -1,0 +1,283 @@
+{
+  "_about": "Plan skeletons Drip fills with exercises. Each is modelled on a free, widely recommended programme (see basedOn, which stays out of the app UI). goals/levels/places say who it suits; days is how many workouts a week. Each slot is a movement pattern from patterns.json with sets, a rep range and rest in seconds. Code picks the best skeleton; the AI only chooses exercises for the slots.",
+  "release": "coach-1",
+  "skeletons": [
+    {
+      "id": "fullBody2",
+      "name": "2-day full body",
+      "goals": ["buildMuscle", "getStronger", "loseFat", "stayActive", "event"],
+      "levels": ["beginner", "some"],
+      "places": ["gym", "homeSome", "none"],
+      "days": 2,
+      "basedOn": "ACSM 2026 beginner advice: 2 full-body days, every major muscle twice a week",
+      "workouts": [
+        {"name": "Full body A", "slots": [
+          {"pattern": "squat", "sets": 2, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPush", "sets": 2, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 2, "reps": [8, 12], "rest": 90},
+          {"pattern": "core", "sets": 2, "reps": [8, 12], "rest": 60}
+        ]},
+        {"name": "Full body B", "slots": [
+          {"pattern": "hinge", "sets": 2, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPush", "sets": 2, "reps": [8, 12], "rest": 90},
+          {"pattern": "verticalPull", "sets": 2, "reps": [8, 12], "rest": 90},
+          {"pattern": "lunge", "sets": 2, "reps": [8, 12], "rest": 60}
+        ]}
+      ]
+    },
+    {
+      "id": "strength3Gym",
+      "name": "3-day strength basics",
+      "goals": ["getStronger"],
+      "levels": ["beginner", "some"],
+      "places": ["gym"],
+      "days": 3,
+      "rotate": true,
+      "cardioNote": "Add one easy and one harder cardio session a week, on any day.",
+      "basedOn": "r/Fitness Basic Beginner Routine (alternating A/B, 3x5 with the last set taken further)",
+      "workouts": [
+        {"name": "Strength A", "slots": [
+          {"pattern": "horizontalPull", "sets": 3, "reps": [5, 8], "rest": 150, "lastSetPlus": true},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [5, 8], "rest": 150, "lastSetPlus": true},
+          {"pattern": "squat", "sets": 3, "reps": [5, 8], "rest": 180, "lastSetPlus": true}
+        ]},
+        {"name": "Strength B", "slots": [
+          {"pattern": "verticalPush", "sets": 3, "reps": [5, 8], "rest": 150, "lastSetPlus": true},
+          {"pattern": "verticalPull", "sets": 3, "reps": [5, 8], "rest": 150, "lastSetPlus": true},
+          {"pattern": "hinge", "sets": 3, "reps": [5, 8], "rest": 180, "lastSetPlus": true}
+        ]}
+      ]
+    },
+    {
+      "id": "fullBody3Gym",
+      "name": "3-day full body",
+      "goals": ["buildMuscle", "loseFat", "stayActive", "event"],
+      "levels": ["beginner", "some"],
+      "places": ["gym"],
+      "days": 3,
+      "basedOn": "r/Fitness wiki full-body beginner routines; ACSM 2026 weekly sets per muscle",
+      "workouts": [
+        {"name": "Full body A", "slots": [
+          {"pattern": "squat", "sets": 3, "reps": [8, 12], "rest": 120},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "verticalPull", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "lateralDelts", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "core", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]},
+        {"name": "Full body B", "slots": [
+          {"pattern": "hinge", "sets": 3, "reps": [8, 12], "rest": 120},
+          {"pattern": "verticalPush", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "biceps", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "calves", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]},
+        {"name": "Full body C", "slots": [
+          {"pattern": "lunge", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "triceps", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "legCurl", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]}
+      ]
+    },
+    {
+      "id": "dumbbell3",
+      "name": "3-day dumbbell full body",
+      "goals": ["buildMuscle", "getStronger", "loseFat", "stayActive", "event"],
+      "levels": ["beginner", "some"],
+      "places": ["homeSome"],
+      "days": 3,
+      "rotate": true,
+      "basedOn": "Dumbbell Stopgap (r/Fitness): alternating A/B full body, 3 sets up to 10 reps",
+      "workouts": [
+        {"name": "Full body A", "slots": [
+          {"pattern": "squat", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "hinge", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "core", "sets": 2, "reps": [8, 12], "rest": 60}
+        ]},
+        {"name": "Full body B", "slots": [
+          {"pattern": "lunge", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "verticalPush", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "biceps", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]}
+      ]
+    },
+    {
+      "id": "bodyweight3",
+      "name": "3-day bodyweight",
+      "goals": ["buildMuscle", "getStronger", "loseFat", "stayActive", "event"],
+      "levels": ["beginner", "some", "experienced"],
+      "places": ["none"],
+      "days": 3,
+      "pairs": true,
+      "basedOn": "r/bodyweightfitness Recommended Routine: paired pull/squat, push/hinge, row/push, then core",
+      "workouts": [
+        {"name": "Bodyweight full body", "slots": [
+          {"pattern": "verticalPull", "sets": 3, "reps": [5, 8], "rest": 90, "pairWith": 1},
+          {"pattern": "squat", "sets": 3, "reps": [5, 8], "rest": 90},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [5, 8], "rest": 90, "pairWith": 3},
+          {"pattern": "hinge", "sets": 3, "reps": [5, 8], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [5, 8], "rest": 90, "pairWith": 5},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [5, 8], "rest": 90},
+          {"pattern": "core", "sets": 3, "reps": [8, 12], "rest": 60}
+        ]}
+      ]
+    },
+    {
+      "id": "upperLower4Muscle",
+      "name": "4-day upper and lower",
+      "goals": ["buildMuscle", "loseFat"],
+      "levels": ["some", "experienced"],
+      "places": ["gym", "homeSome"],
+      "days": 4,
+      "basedOn": "PHUL-style upper/lower: a heavier and a lighter day for each half",
+      "workouts": [
+        {"name": "Upper (heavier)", "slots": [
+          {"pattern": "horizontalPush", "sets": 3, "reps": [5, 8], "rest": 150},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [5, 8], "rest": 150},
+          {"pattern": "verticalPush", "sets": 3, "reps": [6, 10], "rest": 120},
+          {"pattern": "verticalPull", "sets": 3, "reps": [6, 10], "rest": 120},
+          {"pattern": "biceps", "sets": 2, "reps": [8, 12], "rest": 60},
+          {"pattern": "triceps", "sets": 2, "reps": [8, 12], "rest": 60}
+        ]},
+        {"name": "Lower (heavier)", "slots": [
+          {"pattern": "squat", "sets": 3, "reps": [5, 8], "rest": 180},
+          {"pattern": "hinge", "sets": 3, "reps": [5, 8], "rest": 180},
+          {"pattern": "lunge", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "calves", "sets": 3, "reps": [8, 12], "rest": 60},
+          {"pattern": "core", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]},
+        {"name": "Upper (lighter)", "slots": [
+          {"pattern": "horizontalPush", "sets": 3, "reps": [8, 15], "rest": 90},
+          {"pattern": "verticalPull", "sets": 3, "reps": [8, 15], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 15], "rest": 90},
+          {"pattern": "lateralDelts", "sets": 3, "reps": [12, 20], "rest": 60},
+          {"pattern": "rearDelts", "sets": 2, "reps": [12, 20], "rest": 60}
+        ]},
+        {"name": "Lower (lighter)", "slots": [
+          {"pattern": "lunge", "sets": 3, "reps": [8, 15], "rest": 90},
+          {"pattern": "hinge", "sets": 3, "reps": [8, 15], "rest": 90},
+          {"pattern": "legExtension", "sets": 2, "reps": [12, 20], "rest": 60},
+          {"pattern": "legCurl", "sets": 2, "reps": [12, 20], "rest": 60},
+          {"pattern": "core", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]}
+      ]
+    },
+    {
+      "id": "upperLower4Strength",
+      "name": "4-day strength upper and lower",
+      "goals": ["getStronger"],
+      "levels": ["some", "experienced"],
+      "places": ["gym", "homeSome"],
+      "days": 4,
+      "basedOn": "GZCLP-style tiers: one heavy main lift, a lighter second lift, then accessories",
+      "workouts": [
+        {"name": "Lower 1", "slots": [
+          {"pattern": "squat", "sets": 3, "reps": [3, 5], "rest": 180, "lastSetPlus": true},
+          {"pattern": "hinge", "sets": 3, "reps": [8, 10], "rest": 120},
+          {"pattern": "legCurl", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]},
+        {"name": "Upper 1", "slots": [
+          {"pattern": "horizontalPush", "sets": 3, "reps": [3, 5], "rest": 180, "lastSetPlus": true},
+          {"pattern": "verticalPush", "sets": 3, "reps": [8, 10], "rest": 120},
+          {"pattern": "verticalPull", "sets": 3, "reps": [8, 12], "rest": 90}
+        ]},
+        {"name": "Lower 2", "slots": [
+          {"pattern": "hinge", "sets": 3, "reps": [3, 5], "rest": 180, "lastSetPlus": true},
+          {"pattern": "squat", "sets": 3, "reps": [8, 10], "rest": 120},
+          {"pattern": "core", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]},
+        {"name": "Upper 2", "slots": [
+          {"pattern": "verticalPush", "sets": 3, "reps": [3, 5], "rest": 180, "lastSetPlus": true},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [8, 10], "rest": 120},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 12], "rest": 90}
+        ]}
+      ]
+    },
+    {
+      "id": "pushPullLegs",
+      "name": "Push, pull, legs",
+      "goals": ["buildMuscle", "getStronger"],
+      "levels": ["experienced", "some"],
+      "places": ["gym"],
+      "days": 6,
+      "minDays": 5,
+      "basedOn": "r/Fitness linear-progression PPL: push, pull, legs, run once or twice a week",
+      "workouts": [
+        {"name": "Push", "slots": [
+          {"pattern": "horizontalPush", "sets": 3, "reps": [5, 8], "rest": 150},
+          {"pattern": "verticalPush", "sets": 3, "reps": [8, 12], "rest": 120},
+          {"pattern": "lateralDelts", "sets": 3, "reps": [12, 20], "rest": 60},
+          {"pattern": "triceps", "sets": 3, "reps": [8, 12], "rest": 60}
+        ]},
+        {"name": "Pull", "slots": [
+          {"pattern": "hinge", "sets": 3, "reps": [5, 8], "rest": 180},
+          {"pattern": "verticalPull", "sets": 3, "reps": [8, 12], "rest": 120},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "rearDelts", "sets": 2, "reps": [12, 20], "rest": 60},
+          {"pattern": "biceps", "sets": 3, "reps": [8, 12], "rest": 60}
+        ]},
+        {"name": "Legs", "slots": [
+          {"pattern": "squat", "sets": 3, "reps": [5, 8], "rest": 180},
+          {"pattern": "lunge", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "legCurl", "sets": 3, "reps": [10, 15], "rest": 60},
+          {"pattern": "calves", "sets": 3, "reps": [10, 15], "rest": 60}
+        ]}
+      ]
+    },
+    {
+      "id": "stayActive",
+      "name": "Easy full-body circuit",
+      "goals": ["stayActive", "loseFat"],
+      "levels": ["beginner", "some", "experienced"],
+      "places": ["gym", "homeSome", "none"],
+      "days": 3,
+      "cardioNote": "Keep walking toward your daily step goal on the other days.",
+      "basedOn": "ACSM 2026 minimum: every major muscle twice a week, plus everyday movement",
+      "workouts": [
+        {"name": "Full-body circuit", "slots": [
+          {"pattern": "squat", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "horizontalPush", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "hinge", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "horizontalPull", "sets": 2, "reps": [10, 15], "rest": 60},
+          {"pattern": "core", "sets": 2, "reps": [10, 15], "rest": 45},
+          {"pattern": "conditioning", "sets": 1, "reps": [5, 10], "rest": 60, "minutes": true}
+        ]}
+      ]
+    },
+    {
+      "id": "event",
+      "name": "Strength plus cardio build",
+      "goals": ["event"],
+      "levels": ["beginner", "some", "experienced"],
+      "places": ["gym", "homeSome", "none"],
+      "days": 4,
+      "minDays": 3,
+      "cardioNote": "Two cardio days that build gradually, a little longer each week, like a couch-to-5K plan.",
+      "basedOn": "Full-body beginner strength twice a week plus a gradual run build (couch-to-5K style)",
+      "workouts": [
+        {"name": "Strength A", "slots": [
+          {"pattern": "squat", "sets": 3, "reps": [6, 10], "rest": 120},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [6, 10], "rest": 90},
+          {"pattern": "horizontalPull", "sets": 3, "reps": [6, 10], "rest": 90},
+          {"pattern": "core", "sets": 2, "reps": [10, 15], "rest": 60}
+        ]},
+        {"name": "Cardio build", "slots": [
+          {"pattern": "conditioning", "sets": 1, "reps": [20, 30], "rest": 0, "minutes": true}
+        ]},
+        {"name": "Strength B", "slots": [
+          {"pattern": "hinge", "sets": 3, "reps": [6, 10], "rest": 120},
+          {"pattern": "lunge", "sets": 3, "reps": [8, 12], "rest": 90},
+          {"pattern": "horizontalPush", "sets": 3, "reps": [6, 10], "rest": 90},
+          {"pattern": "verticalPull", "sets": 3, "reps": [6, 10], "rest": 90}
+        ]},
+        {"name": "Cardio build", "slots": [
+          {"pattern": "conditioning", "sets": 1, "reps": [20, 30], "rest": 0, "minutes": true}
+        ]}
+      ]
+    }
+  ]
+}

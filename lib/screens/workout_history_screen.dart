@@ -5,6 +5,7 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 import '../models/workout_model.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
+import '../widgets/drip_empty.dart';
 import 'workout_detail_screen.dart';
 
 class WorkoutHistoryScreen extends StatefulWidget {
@@ -99,31 +100,12 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
             final workouts = workoutNotifier.workoutHistory;
 
             if (workouts.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(PhosphorIconsBold.clock,
-                        size: 64,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant),
-                    const SizedBox(height: 16),
-                    Text(
-                      'No workout history yet',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Your completed workouts will appear here',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              return const Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(32, 16, 32, 80),
+                  child: DripEmpty(
+                      title: 'Nothing here yet',
+                      text: 'Finish a workout and it shows up here.'),
                 ),
               );
             }

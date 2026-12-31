@@ -23,9 +23,13 @@ class Workouts extends ChangeNotifier implements WorkoutNotifier {
   @override
   List<WorkoutLog> get workoutHistory => [];
   @override
+  bool get historyLoaded => true;
+  @override
   List<PersonalRecord> get personalRecords => PRService.records(workoutHistory);
   @override
   bool get isWorkoutActive => false;
+  @override
+  bool get isTimerPaused => false;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -35,6 +39,8 @@ class Settings extends ChangeNotifier implements SettingsNotifier {
   String get weightSuffix => 'kg';
   @override
   String get distanceSuffix => 'km';
+  @override
+  bool get userSettingsLoaded => true;
   @override
   UserSettings get userSettings => const UserSettings();
   @override
@@ -50,7 +56,103 @@ class Templates extends ChangeNotifier implements TemplateNotifier {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _History extends Workouts {
+  final List<WorkoutLog> logs;
+  _History(this.logs);
+  @override
+  List<WorkoutLog> get workoutHistory => logs;
+}
+
+WorkoutLog _trained(DateTime at, String muscle, double kg, int reps) =>
+    WorkoutLog(
+      workoutName: 'w',
+      timestamp: at,
+      durationSeconds: 1800,
+      exercises: [
+        WorkoutExerciseLog(
+            exerciseId: 'lift-$muscle',
+            muscleGroup: muscle,
+            sets: [
+              WorkoutSet(
+                  weight: kg, weightUnit: 'kg', reps: reps, isCompleted: true)
+            ]),
+      ],
+    );
+
 void main() {
+  testWidgets('the month card shows weight lifted and top muscles',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime(2026, 12, 20, 12);
+    await tester.pumpWidget(MultiProvider(providers: [
+      ChangeNotifierProvider<WorkoutNotifier>(
+          create: (_) => _History([
+                _trained(DateTime(2026, 12, 3, 8), 'Chest', 100, 10),
+                _trained(DateTime(2026, 12, 10, 8), 'Quads', 60, 5),
+                _trained(DateTime(2026, 11, 28, 8), 'Back', 500, 10),
+              ])),
+      ChangeNotifierProvider<SettingsNotifier>(create: (_) => Settings()),
+      ChangeNotifierProvider<TemplateNotifier>(create: (_) => Templates()),
+    ], child: MaterialApp(home: HomeScreen(clock: () => now))));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('home-volume-card')), findsOneWidget);
+    // 100×10 + 60×5 = 1,300 kg, shown in lb (the default); last month's
+    // back day doesn't count.
+    expect(find.textContaining('2,866', findRichText: true), findsOneWidget);
+    expect(find.textContaining('lb', findRichText: true), findsWidgets);
+    expect(
+        find.byKey(const ValueKey('home-volume-muscle-Chest')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-volume-muscle-Quadriceps')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('home-volume-muscle-Back')), findsNothing);
+    expect(find.text('achieved'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the gauge shows which body areas were trained this week',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime(2026, 12, 31, 12); // Thursday; week from Mon 28th.
+    await tester.pumpWidget(MultiProvider(providers: [
+      ChangeNotifierProvider<WorkoutNotifier>(
+          create: (_) => _History([
+                _trained(DateTime(2026, 12, 28, 8), 'Chest', 60, 8),
+                _trained(DateTime(2026, 12, 29, 8), 'Quads', 80, 8),
+                _trained(DateTime(2026, 12, 30, 8), 'Lats', 50, 8),
+                _trained(DateTime(2026, 12, 24, 8), 'Shoulders', 20, 8),
+              ])),
+      ChangeNotifierProvider<SettingsNotifier>(create: (_) => Settings()),
+      ChangeNotifierProvider<TemplateNotifier>(create: (_) => Templates()),
+    ], child: MaterialApp(home: HomeScreen(clock: () => now))));
+    await tester.pump();
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('home-coverage-count')))
+            .data,
+        '3/6');
+    // Last week's shoulder day doesn't count for this week.
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('home-coverage-left')))
+            .data,
+        'Shoulders, Arms, Core left');
+    expect(find.text('weekly goal'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home-coverage')));
+    // Home has looping art, so step the sheet in rather than settle.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('This week’s muscles'), findsOneWidget);
+    expect(find.text('Not yet'), findsNWidgets(3));
+    expect(find.text('1 set'), findsNWidgets(3));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('home prioritizes logging and two simple weekly numbers',
       (tester) async {
     tester.view.physicalSize = const Size(800, 1600);
