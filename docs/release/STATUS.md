@@ -223,3 +223,13 @@ What to Test: Finished workouts now copy to Apple Health. Turn on Apple Health i
 - Apple processing completed. Added to Family & Friends (external, 12 testers) with a What to Test note on December 31, 2026, testers notified; beta review approved at once. Status: Testing, expires in 90 days. Not added to Personal testing.
 
 What to Test: The app has a new icon and a new tab bar. Tap Drip next to the bar, check your full-body gauge on Home, and add a profile photo in Settings.
+
+## December 31, 2026 — Drip suggestion sheet fix / 1.5.0 (28)
+
+- Contents: Drip's suggestion sheet scrolls when a plan is taller than the screen, so Start and Not today are never cut off (they were by about 15 pixels on build 27 when the reason chips wrapped).
+- The planBuilder and workoutSuggester workers are now live: runAiWorker was deployed to sweatmark-v1 on December 31, 2026 (37 backend tests passed), and a live suggestion was checked in the simulator.
+- 505 Flutter tests passed on the committed state (febf000; the build commit df4d41d only changes the build number). Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-28.xcarchive verified as 1.5.0 (28), same new icon as 27. Command-line upload refused ("Failed to Use Accounts"); uploaded from Xcode Organizer: "Uploaded to Apple", usual missing-dSYM warnings.
+- Added to Family & Friends (external, 12 testers) with a What to Test note on December 31, 2026, testers notified; beta review approved at once. Status: Testing, expires in 90 days. Not added to Personal testing.
+
+What to Test: Drip now plans real workouts. Tap Drip next to the tab bar, answer the quick vibe check and tap Suggest my workout. The Start and Not today buttons are no longer cut off on long plans.
