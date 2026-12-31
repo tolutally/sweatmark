@@ -94,18 +94,12 @@ class MonthlyWrapCard extends StatelessWidget {
     return value.toStringAsFixed(value >= 100 ? 0 : 1);
   }
 
-  /// The purple SweatMark mark on its own, without the app icon's dark
-  /// square. The artwork has wide padding, so it's drawn larger and centred.
-  static Widget logo(double size) => SizedBox(
-        width: size,
-        height: size,
-        child: OverflowBox(
-          maxWidth: size * 2.4,
-          maxHeight: size * 2.4,
-          child: Image.asset('assets/icon-foreground.png',
-              width: size * 2.4, height: size * 2.4, fit: BoxFit.contain),
-        ),
-      );
+  static const logoAsset = 'assets/brand/logo-tile.png';
+
+  /// The four-colour S on its dark tile. The colours are too faint to sit
+  /// straight on a light background, so the tile always comes with it.
+  static Widget logo(double size) =>
+      Image.asset(logoAsset, width: size, height: size);
 
   static Widget _circle(Widget icon, Color color, {double size = 36}) =>
       Container(

@@ -103,7 +103,7 @@ class _FilmPlayerState extends State<FilmPlayer>
     super.didChangeDependencies();
     for (final picture in [
       ...DripFill.pictures,
-      'assets/icon-foreground.png'
+      MonthlyWrapCard.logoAsset
     ]) {
       precacheImage(AssetImage(picture), context, onError: (_, __) {});
     }

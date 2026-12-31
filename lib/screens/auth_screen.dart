@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../state/auth_notifier.dart';
 import '../theme/app_theme.dart';
+import 'monthly_wrap_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -118,13 +119,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _buildBrand() => Column(children: [
-        Container(
-          width: 72,
-          height: 72,
-          clipBehavior: Clip.antiAlias,
-          decoration: const BoxDecoration(shape: BoxShape.circle),
-          child: Image.asset('assets/icon.png', fit: BoxFit.cover),
-        ),
+        MonthlyWrapCard.logo(72),
         const SizedBox(height: 12),
         Text('SweatMark',
             textAlign: TextAlign.center,

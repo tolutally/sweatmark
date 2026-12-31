@@ -425,7 +425,7 @@ void main() {
       await tester.pumpWidget(screen(0));
       final context = key.currentContext!;
       await tester.runAsync(() async {
-        for (final p in [...DripFill.pictures, 'assets/icon-foreground.png']) {
+        for (final p in [...DripFill.pictures, MonthlyWrapCard.logoAsset]) {
           await precacheImage(AssetImage(p), context);
         }
         await renderer.warmUp(film(script.seconds));
