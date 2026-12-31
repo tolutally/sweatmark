@@ -213,3 +213,13 @@ What to Test: Workouts now save with the day you actually train. If an older one
 - Not in this build: the workout save-order fix (118efff on claude/friendly-newton-9be94d).
 
 What to Test: Finished workouts now copy to Apple Health. Turn on Apple Health in Settings, finish a workout, then check that it shows in the Health app.
+
+## December 31, 2026 — Drip coach, glass tab bar and new icon / 1.5.0 (27)
+
+- Contents: the new four-colour S app icon; the floating glass tab bar with Drip beside it (play button on Home only); Drip's nudge slides up as a sheet; Drip workout suggestions (vibe check with a Nothing choice for sore, plan screen); new Drip art; goal coach with two goals; profile photos in Settings and Account; on Home, a full-body gauge (six body areas this week) and a "Lifted this month" card with top muscles; lighter wrap cards.
+- 504 Flutter tests passed on the committed state (8484ba4; the build commit 6798fd1 only changes the build number). Analyzer: no errors or warnings.
+- Signed archive build/ios/archive/SweatMark-27.xcarchive verified as 1.5.0 (27); its built app icon is the new S. Command-line upload was refused ("Failed to Use Accounts"); uploaded from Xcode Organizer on December 31, 2026: "Uploaded to Apple", only the usual missing-dSYM warnings.
+- Not deployed: the planBuilder and workoutSuggester functions, so Drip's workout suggestions will not work in this build until they are.
+- Next: Apple processing, then add to Personal testing and Family & Friends.
+
+What to Test: The app has a new icon and a new tab bar. Tap Drip next to the bar, check your full-body gauge on Home, and add a profile photo in Settings.
