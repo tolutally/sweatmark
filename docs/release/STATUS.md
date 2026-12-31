@@ -220,6 +220,6 @@ What to Test: Finished workouts now copy to Apple Health. Turn on Apple Health i
 - 504 Flutter tests passed on the committed state (8484ba4; the build commit 6798fd1 only changes the build number). Analyzer: no errors or warnings.
 - Signed archive build/ios/archive/SweatMark-27.xcarchive verified as 1.5.0 (27); its built app icon is the new S. Command-line upload was refused ("Failed to Use Accounts"); uploaded from Xcode Organizer on December 31, 2026: "Uploaded to Apple", only the usual missing-dSYM warnings.
 - Not deployed: the planBuilder and workoutSuggester functions, so Drip's workout suggestions will not work in this build until they are.
-- Next: Apple processing, then add to Personal testing and Family & Friends.
+- Apple processing completed. Added to Family & Friends (external, 12 testers) with a What to Test note on December 31, 2026, testers notified; beta review approved at once. Status: Testing, expires in 90 days. Not added to Personal testing.
 
 What to Test: The app has a new icon and a new tab bar. Tap Drip next to the bar, check your full-body gauge on Home, and add a profile photo in Settings.
