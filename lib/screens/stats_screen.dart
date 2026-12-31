@@ -21,9 +21,8 @@ import '../widgets/personal_records.dart';
 import 'exercise_progress_screen.dart';
 import 'wrap_film_screen.dart';
 import 'year_film_screen.dart';
-import '../widgets/drip_fill.dart';
+import '../widgets/drip.dart';
 import '../widgets/wrap_launcher.dart';
-import '../widgets/yearly_wrap_card.dart';
 import '../state/navigation/tab_navigation_notifier.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -418,7 +417,7 @@ class _StatsScreenState extends State<StatsScreen> {
           {bool featured = false}) =>
       Material(
           key: const ValueKey('stats-year-wrap'),
-          color: AppColors.lavender,
+          color: AppColors.paleLavender,
           borderRadius: BorderRadius.circular(25),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -428,14 +427,13 @@ class _StatsScreenState extends State<StatsScreen> {
                   child: Padding(
                       padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
                       child: Row(children: [
-                        const SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: ExcludeSemantics(
-                                child: DripFill(
-                                    size: 40,
-                                    level: 1,
-                                    pose: YearlyWrapCard.dripPose))),
+                        // The same still, flexing Drip as Home's wrap card.
+                        ExcludeSemantics(
+                            child: MediaQuery(
+                                data: MediaQuery.of(context)
+                                    .copyWith(disableAnimations: true),
+                                child: const Drip(
+                                    size: 48, mood: DripMood.cheer))),
                         const SizedBox(width: 12),
                         Expanded(
                             child: Column(

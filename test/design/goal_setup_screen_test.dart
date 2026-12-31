@@ -12,6 +12,7 @@ import 'package:sweatmark/models/user_settings.dart';
 import 'package:sweatmark/screens/goal_setup_screen.dart';
 import 'package:sweatmark/state/settings_notifier.dart';
 import 'package:sweatmark/theme/app_theme.dart';
+import 'package:sweatmark/widgets/keyboard_done_bar.dart';
 
 const _capture = bool.fromEnvironment('CAPTURE_DESIGN');
 
@@ -66,7 +67,7 @@ Future<void> _pump(WidgetTester tester, _Settings settings, GoalSetupFlow flow,
       theme: theme ?? lightTheme,
       builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: child!),
+          child: KeyboardDoneBar(child: child!)),
       home: Builder(
         builder: (context) => Scaffold(
           body: Center(
@@ -167,6 +168,153 @@ void main() {
     expect(settings.value.goals.step(SetupStep.weeklyWorkouts).status,
         StepStatus.done);
     expect(find.text('open'), findsOneWidget); // closed
+  });
+
+  for (final welcome in [true, false]) {
+    for (final size in const [Size(390, 844), Size(375, 667)]) {
+      testWidgets(
+          'typing stays in view above the keyboard, '
+          'welcome $welcome, ${size.height.round()} high', (tester) async {
+        if (_capture) await _fonts(tester);
+        await _pump(
+            tester,
+            _Settings(),
+            GoalSetupFlow(
+                steps: const [SetupStep.mainGoal, SetupStep.weeklyWorkouts],
+                welcome: welcome),
+            size: size);
+        final field = find.byKey(const ValueKey('setup-text'));
+        await tester.showKeyboard(field);
+        const keyboard = 300.0;
+        tester.view.viewInsets = const FakeViewPadding(bottom: keyboard * 3);
+        await tester.pumpAndSettle();
+        await tester.enterText(field, 'gain muscle and lose weight');
+        await tester.pumpAndSettle();
+        final box = tester.getRect(field);
+        final area = tester.getRect(find.ancestor(
+            of: field, matching: find.byType(SingleChildScrollView)));
+        expect(box.top, greaterThanOrEqualTo(area.top));
+        expect(box.bottom, lessThanOrEqualTo(area.bottom));
+        expect(box.bottom,
+            lessThan(size.height - keyboard - KeyboardDoneBar.barHeight));
+        expect(tester.takeException(), isNull);
+        await _save(
+            tester, 'goal_setup_typing_${welcome}_${size.height.round()}');
+      });
+    }
+  }
+
+  testWidgets('level and where you train: chips or words, then saved',
+      (tester) async {
+    if (_capture) await _fonts(tester);
+    final settings = _Settings();
+    final flow = GoalSetupFlow(
+        steps: const [SetupStep.training],
+        welcome: true,
+        parser: (step, text,
+                {required weightUnit, required distanceUnit, name}) async =>
+            {
+              'level': 'experienced',
+              'place': 'none',
+              'reply': 'Bodyweight pro!'
+            });
+    await _pump(tester, settings, flow);
+    expect(find.text('Your level'), findsOneWidget);
+    expect(find.text('Where you train'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('level-beginner')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('place-homeSome')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Home workouts'), findsWidgets);
+    await _save(tester, 'goal_setup_training');
+
+    // Typed words replace the taps once Drip reads them.
+    await tester.enterText(
+        find.byKey(const ValueKey('setup-text')), 'lifting 6 years, no kit');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('setup-send')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bodyweight pro!'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('setup-save')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(settings.value.goals.level, TrainingLevel.experienced);
+    expect(settings.value.goals.place, TrainingPlace.none);
+    expect(
+        settings.value.goals.step(SetupStep.training).status, StepStatus.done);
+  });
+
+  testWidgets('two goals can be picked, dropped and saved', (tester) async {
+    if (_capture) await _fonts(tester);
+    final settings = _Settings();
+    Finder goal(String name) => find.byKey(ValueKey('goal-$name'));
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save() async {
+      await tester.tap(find.byKey(const ValueKey('setup-save')));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+    }
+
+    const flow = GoalSetupFlow(steps: [SetupStep.mainGoal], welcome: true);
+    await _pump(tester, settings, flow);
+    expect(find.text('Pick up to two'), findsOneWidget);
+    await tap(goal('buildMuscle'));
+    await tap(goal('loseFat'));
+    expect(
+        find.text('Build muscle and lose fat. Let’s do both.'), findsWidgets);
+    await _save(tester, 'goal_setup_two');
+    // A third is turned down and changes nothing.
+    await tap(goal('stayActive'));
+    expect(find.textContaining('Two is plenty'), findsWidgets);
+    await save();
+    expect(settings.value.goals.mainGoals,
+        [MainGoal.buildMuscle, MainGoal.loseFat]);
+
+    // Opened again it shows both; dropping the first leaves the other.
+    await _pump(tester, settings, flow);
+    await tap(goal('buildMuscle'));
+    expect(find.text('We’ll get there together.'), findsWidgets);
+    await save();
+    expect(settings.value.goals.mainGoals, [MainGoal.loseFat]);
+
+    // With none left there is nothing to save.
+    await _pump(tester, settings, flow);
+    await tap(goal('loseFat'));
+    expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('setup-save')))
+            .onPressed,
+        isNull);
+  });
+
+  testWidgets('a typed goal joins a tapped one', (tester) async {
+    final settings = _Settings();
+    await _pump(
+        tester,
+        settings,
+        GoalSetupFlow(
+            steps: const [SetupStep.mainGoal],
+            parser: (step, text,
+                    {required weightUnit, required distanceUnit, name}) async =>
+                {'goal': 'loseFat', 'reply': 'On it.'}));
+    await tester.tap(find.byKey(const ValueKey('goal-buildMuscle')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('setup-text')), 'and lose 10 lb');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('setup-send')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-save')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(settings.value.goals.mainGoals,
+        [MainGoal.buildMuscle, MainGoal.loseFat]);
   });
 
   testWidgets('typed words are read by AI and shown before saving',

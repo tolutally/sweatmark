@@ -1,5 +1,6 @@
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -69,6 +70,51 @@ class AuthNotifier extends ChangeNotifier {
     _user = _firebaseService.currentUser ?? user;
     notifyListeners();
   }
+
+  bool _photoSaving = false;
+
+  /// True while a new profile photo is uploading.
+  bool get photoSaving => _photoSaving;
+
+  /// Uploads [image] as the profile photo, shown in Settings, the profile
+  /// and on Home. The previous photo is deleted once the new one is saved.
+  Future<void> updatePhoto(File image) async {
+    final user = _user;
+    if (user == null) throw StateError('Not signed in');
+    _photoSaving = true;
+    notifyListeners();
+    try {
+      final old = user.photoURL;
+      final url = await _firebaseService.uploadProfileImage(user.uid, image);
+      if (url == null) throw StateError('Upload failed');
+      await user.updatePhotoURL(url);
+      await user.reload();
+      _user = _firebaseService.currentUser ?? user;
+      if (old != null && old != url && _isOurs(old)) {
+        await _firebaseService.deleteProfileImage(old);
+      }
+    } finally {
+      _photoSaving = false;
+      notifyListeners();
+    }
+  }
+
+  /// Removes the profile photo; initials show instead.
+  Future<void> removePhoto() async {
+    final user = _user;
+    if (user == null) throw StateError('Not signed in');
+    final old = user.photoURL;
+    await user.updatePhotoURL(null);
+    await user.reload();
+    _user = _firebaseService.currentUser ?? user;
+    notifyListeners();
+    if (old != null && _isOurs(old)) {
+      await _firebaseService.deleteProfileImage(old);
+    }
+  }
+
+  // Only photos we stored; a Google or Apple photo isn't ours to delete.
+  static bool _isOurs(String url) => url.contains('firebasestorage');
 
   /// Permanently deletes the account and its data on the server, then signs
   /// out. Throws [AccountDeletionException] with a message safe to show.

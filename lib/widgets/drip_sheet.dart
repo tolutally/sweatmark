@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/gym_buddy.dart';
 import '../theme/app_theme.dart';
 import 'drip.dart';
 import 'drip_celebration.dart';
@@ -92,8 +93,8 @@ class _DripSheetState extends State<DripSheet> {
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Image.asset(
-                dripBigPicture(moment.mood,
-                    still: MediaQuery.disableAnimationsOf(context)),
+                dripPicture(moment.mood, GymBuddy.today(),
+                    big: true, still: MediaQuery.disableAnimationsOf(context)),
                 width: 176,
                 height: 176,
                 gaplessPlayback: true,
@@ -205,7 +206,7 @@ CelebrationMoment milestoneMoment(int workoutNumber,
 /// Drip's question when the workout clock stopped by itself.
 CelebrationMoment stillTrainingMoment(int elapsedSeconds, String? name) =>
     CelebrationMoment(
-        mood: DripMood.sleepy,
+        mood: DripMood.stern,
         title: name == null || name.isEmpty
             ? 'Still training?'
             : 'Still training, $name?',

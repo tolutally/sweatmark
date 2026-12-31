@@ -21,6 +21,8 @@ class _Auth extends ChangeNotifier implements AuthNotifier {
   @override
   bool get isLoading => false;
   @override
+  bool get photoSaving => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

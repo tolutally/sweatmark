@@ -8,6 +8,7 @@ import '../state/settings_notifier.dart';
 import '../state/template_notifier.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
+import '../widgets/profile_photo.dart';
 import '../widgets/round_back_button.dart';
 import 'library_screen.dart';
 import 'settings_screen.dart';
@@ -84,7 +85,10 @@ class AccountProfileScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      _Avatar(initials(name, user?.email)),
+                      _Avatar(
+                          initials: initials(name, user?.email),
+                          url: user?.photoURL,
+                          saving: context.watch<AuthNotifier>().photoSaving),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text.rich(
@@ -333,25 +337,32 @@ class _Panel extends StatelessWidget {
 
 class _Avatar extends StatelessWidget {
   final String initials;
-  const _Avatar(this.initials);
+  final String? url;
+  final bool saving;
+  const _Avatar(
+      {required this.initials, required this.url, required this.saving});
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 64,
-        height: 64,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.lavender, width: 3)),
-        child: Container(
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-              color: AppColors.paleLavender, shape: BoxShape.circle),
-          child: Text(initials,
-              style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink)),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Change profile photo',
+        child: GestureDetector(
+          key: const ValueKey('account-photo'),
+          onTap: () => changeProfilePhoto(context),
+          child: Container(
+            width: 64,
+            height: 64,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.lavender, width: 3)),
+            child: ProfilePhoto(
+                url: url,
+                initials: initials,
+                size: 52,
+                saving: saving,
+                editable: true),
+          ),
         ),
       );
 }

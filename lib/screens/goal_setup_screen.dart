@@ -209,11 +209,15 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
   final _text = TextEditingController();
 
   // Draft answers for the current step.
-  MainGoal? _goal;
+  // Up to [_maxGoals], main goal first.
+  static const _maxGoals = 2;
+  List<MainGoal> _goals = [];
   String? _eventNote;
   DateTime? _targetDate;
   double? _targetChangeKg;
   int? _weekly;
+  TrainingLevel? _level;
+  TrainingPlace? _place;
   double? _weightKg;
   double? _heightCm;
   int? _birthYear;
@@ -260,7 +264,9 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
     if (!mounted) return;
     final g = _units.goals;
     setState(() {
-      _goal = g.mainGoal;
+      _goals = g.mainGoals;
+      _level = g.level;
+      _place = g.place;
       _eventNote = g.eventNote;
       _targetDate = g.targetDate;
       _targetChangeKg = g.targetWeightChangeKg;
@@ -314,15 +320,27 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
   }
 
   String _reaction() => switch (_step) {
-        SetupStep.mainGoal => switch (_goal) {
+        SetupStep.mainGoal when _goals.length > 1 =>
+          '${_goals.first.label} and ${_goals.last.label.toLowerCase()}. Let’s do both.',
+        SetupStep.mainGoal => switch (_goals.firstOrNull) {
             MainGoal.buildMuscle => 'Gains it is. Love it.',
             MainGoal.getStronger => 'Stronger every week. Let’s go.',
             MainGoal.loseFat => 'We’ll get there together.',
             MainGoal.stayActive => 'Moving is winning.',
             MainGoal.event => 'An event! Let’s get you ready.',
-            null => GoalSetup.question(_step),
+            null => _greeting,
           },
         SetupStep.weeklyWorkouts => '${_weekly ?? 3} a week it is.',
+        SetupStep.training => switch ((_level, _place)) {
+            (_, TrainingPlace.none) => 'No kit, no problem. Bodyweight it is.',
+            (_, TrainingPlace.homeSome) =>
+              'Home workouts. I’ll work with what you’ve got.',
+            (TrainingLevel.beginner, _) =>
+              'Everyone starts somewhere. I’ve got you.',
+            (TrainingLevel.experienced, _) =>
+              'A pro! I’ll keep it challenging.',
+            _ => 'Got it. I’ll plan around that.',
+          },
         SetupStep.bodyMetrics => 'Got it. Only you see these.',
         SetupStep.activity => _steps == null
             ? 'Cardio goal noted.'
@@ -330,8 +348,9 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
       };
 
   bool get _hasAnswer => switch (_step) {
-        SetupStep.mainGoal => _goal != null,
+        SetupStep.mainGoal => _goals.isNotEmpty,
         SetupStep.weeklyWorkouts => _weekly != null,
+        SetupStep.training => _level != null || _place != null,
         SetupStep.bodyMetrics => _readBodyFields() &&
             (_weightKg != null ||
                 _heightCm != null ||
@@ -369,6 +388,25 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
       _mood = DripMood.happy;
       _said = _reaction();
     });
+  }
+
+  /// Adds or drops a goal. A third is turned down rather than quietly
+  /// replacing one they chose.
+  void _toggleGoal(MainGoal goal) {
+    if (!_goals.contains(goal) && _goals.length >= _maxGoals) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _mood = DripMood.hello;
+        _said = 'Two is plenty to focus on. Tap one to drop it first.';
+      });
+      return;
+    }
+    _picked(() => _goals = _goals.contains(goal)
+        ? [
+            for (final g in _goals)
+              if (g != goal) g
+          ]
+        : [..._goals, goal]);
   }
 
   Future<void> _ask() async {
@@ -417,7 +455,10 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
       case SetupStep.mainGoal:
         final goal = MainGoal.named(r['goal']);
         if (goal != null) {
-          _goal = goal;
+          // Typed words add to a tapped goal while there is room.
+          if (!_goals.contains(goal)) {
+            _goals = _goals.length < _maxGoals ? [..._goals, goal] : [goal];
+          }
           any = true;
         }
         final note = r['eventNote'];
@@ -431,6 +472,12 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
           _weekly = n;
           any = true;
         }
+      case SetupStep.training:
+        final level = TrainingLevel.named(r['level']);
+        final place = TrainingPlace.named(r['place']);
+        if (level != null) _level = level;
+        if (place != null) _place = place;
+        any = level != null || place != null;
       case SetupStep.bodyMetrics:
         final w = d('bodyWeightKg'), h = d('heightCm'), y = i('birthYear');
         final sex = BodySex.named(r['sex']);
@@ -481,14 +528,20 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
     switch (_step) {
       case SetupStep.mainGoal:
         goals = goals.copyWith(
-            mainGoal: _goal,
-            eventNote: _goal == MainGoal.event ? _eventNote : null,
+            mainGoal: _goals.first,
+            secondGoal: _goals.elementAtOrNull(1),
+            eventNote: _goals.contains(MainGoal.event) ? _eventNote : null,
             targetDate: _targetDate,
             targetWeightChangeKg: _targetChangeKg,
-            clear: {if (_goal != MainGoal.event) 'eventNote'});
+            clear: {
+              if (_goals.length < 2) 'secondGoal',
+              if (!_goals.contains(MainGoal.event)) 'eventNote',
+            });
       case SetupStep.weeklyWorkouts:
         await settings.setWeeklyGoal(_weekly!, fromThisWeek: widget.welcome);
         goals = settings.userSettings.goals;
+      case SetupStep.training:
+        goals = goals.copyWith(level: _level, place: _place);
       case SetupStep.bodyMetrics:
         goals = goals.copyWith(
             bodyWeightKg: _weightKg,
@@ -590,7 +643,12 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
       ),
     );
     if (widget.welcome) {
-      return Scaffold(backgroundColor: panel, body: content);
+      // [content] already leaves room for the keyboard; doing it here too
+      // squeezed the box being typed in off the screen.
+      return Scaffold(
+          backgroundColor: panel,
+          resizeToAvoidBottomInset: false,
+          body: content);
     }
     return Material(
       color: panel,
@@ -715,18 +773,19 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _label('Pick up to two'),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final g in MainGoal.values)
-                _chip(g.label, _goal == g, () => _picked(() => _goal = g),
+                _chip(g.label, _goals.contains(g), () => _toggleGoal(g),
                     key: ValueKey('goal-${g.name}'), emoji: emoji[g]),
             ]),
-            if (_eventNote != null && _goal == MainGoal.event ||
+            if (_eventNote != null && _goals.contains(MainGoal.event) ||
                 _targetDate != null ||
                 _targetChangeKg != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  if (_goal == MainGoal.event && _eventNote != null)
+                  if (_goals.contains(MainGoal.event) && _eventNote != null)
                     _tag('🏁 $_eventNote'),
                   if (_targetChangeKg != null) _tag(_changeLabel()),
                   if (_targetDate != null) _tag('📅 by ${_dateLabel()}'),
@@ -740,6 +799,30 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
             _chip('$n', _weekly == n, () => _picked(() => _weekly = n),
                 key: ValueKey('weekly-$n')),
         ]);
+      case SetupStep.training:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _label('Your level'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final l in TrainingLevel.values)
+                _chip(l.label, _level == l, () => _picked(() => _level = l),
+                    key: ValueKey('level-${l.name}')),
+            ]),
+            const SizedBox(height: 12),
+            _label('Where you train'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final p in TrainingPlace.values)
+                _chip(p.label, _place == p, () => _picked(() => _place = p),
+                    key: ValueKey('place-${p.name}'),
+                    emoji: switch (p) {
+                      TrainingPlace.gym => '🏋️',
+                      TrainingPlace.homeSome => '🏠',
+                      TrainingPlace.none => '🙌',
+                    }),
+            ]),
+          ],
+        );
       case SetupStep.bodyMetrics:
         return _bodyFields(colors);
       case SetupStep.activity:
@@ -918,6 +1001,7 @@ class _GoalSetupFlowState extends State<GoalSetupFlow> {
   String get _hint => switch (_step) {
         SetupStep.mainGoal => 'or tell me: “lose 10 lb before June”',
         SetupStep.weeklyWorkouts => 'or tell me: “Mon, Wed and Fri”',
+        SetupStep.training => 'or tell me: “2 years, dumbbells at home”',
         SetupStep.bodyMetrics => "or tell me: “5'10, 180 lb, born 1993”",
         SetupStep.activity => 'or tell me: “walk more, about 10k”',
       };

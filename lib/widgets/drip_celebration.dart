@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/gym_buddy.dart';
 import '../theme/app_theme.dart';
 import 'drip.dart';
 
@@ -21,8 +22,7 @@ class CelebrationMoment {
   /// A quiet last line: "Before: 215 lb × 5".
   final String? detail;
 
-  /// How Drip looks: cheering, unless said otherwise. Needs a big picture,
-  /// so any mood but thinking.
+  /// How Drip looks: flexing, unless said otherwise.
   final DripMood mood;
   const CelebrationMoment(
       {required this.title,
@@ -89,7 +89,10 @@ class _DripCelebrationState extends State<DripCelebration>
         .then((_) => _start());
   }
 
-  String get _picture => dripBigPicture(widget.moment.mood, still: _still);
+  /// One Drip for the whole moment, even over midnight.
+  final _buddy = GymBuddy.today();
+  String get _picture =>
+      dripPicture(widget.moment.mood, _buddy, big: true, still: _still);
 
   void _start() {
     _startAnyway?.cancel();
@@ -165,7 +168,8 @@ class _DripCelebrationState extends State<DripCelebration>
                         dark: dark),
                   ),
                 ),
-                if (!_still)
+                // No confetti for a telling-off.
+                if (!_still && moment.mood != DripMood.stern)
                   Positioned.fill(
                     child: IgnorePointer(
                       child: CustomPaint(

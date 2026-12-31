@@ -31,7 +31,7 @@ class AiWorkers {
       final response =
           await callable.call<dynamic>({'worker': worker, 'input': input});
       final data = Map<String, dynamic>.from(response.data as Map);
-      return Map<String, dynamic>.from(data['result'] as Map);
+      return Map<String, dynamic>.from(data['result'] as Map? ?? const {});
     } on FirebaseFunctionsException catch (error) {
       throw AiUnavailable(switch (error.code) {
         'resource-exhausted' =>
@@ -127,6 +127,51 @@ class AiWorkers {
       });
     } catch (error) {
       debugPrint('Goal coach failed: $error');
+      throw const AiUnavailable(_dripUnavailable);
+    }
+  }
+
+  /// Drip fills the plan skeleton [skeletonId] from [shortlist] (pattern →
+  /// exercise ids, best first). The server checks every pick against the
+  /// training rules and fills the plan itself if the AI can't.
+  Future<Map<String, dynamic>> buildPlan(
+      {required String skeletonId,
+      required List<String> goals,
+      required String level,
+      required String place,
+      required int weeklyWorkouts,
+      required Map<String, List<String>> shortlist,
+      List<String> avoid = const [],
+      String? name}) async {
+    final firstName = name?.trim().split(RegExp(r'\s+')).first ?? '';
+    try {
+      return await _run('planBuilder', {
+        'skeletonId': skeletonId,
+        'goals': goals.take(2).toList(),
+        'level': level,
+        'place': place,
+        'weeklyWorkouts': weeklyWorkouts.clamp(1, 14),
+        'shortlist': shortlist,
+        if (avoid.isNotEmpty) 'avoid': avoid.take(60).toList(),
+        if (firstName.isNotEmpty)
+          'name':
+              firstName.length > 40 ? firstName.substring(0, 40) : firstName,
+      });
+    } catch (error) {
+      debugPrint('Plan builder failed: $error');
+      throw const AiUnavailable(_dripUnavailable);
+    }
+  }
+
+  /// One workout for today from Drip, or null when Drip couldn't make one
+  /// that passes the training rules (the app then builds one itself).
+  Future<Map<String, dynamic>?> suggestWorkout(
+      Map<String, dynamic> input) async {
+    try {
+      final result = await _run('workoutSuggester', input);
+      return result.isEmpty ? null : result;
+    } catch (error) {
+      debugPrint('Workout suggester failed: $error');
       throw const AiUnavailable(_dripUnavailable);
     }
   }

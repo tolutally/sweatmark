@@ -11,7 +11,11 @@ import '../state/settings_notifier.dart';
 import '../models/user_goals.dart';
 import '../services/tip_service.dart';
 import '../widgets/drip.dart';
+import '../widgets/gym_buddy_card.dart';
 import '../widgets/goal_setup_host.dart';
+import 'drip_plan_screen.dart';
+import '../widgets/profile_photo.dart';
+import 'account_profile_screen.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -85,7 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _goalSummary(UserGoals g) {
     final parts = [
-      if (g.mainGoal != null) g.mainGoal!.label,
+      for (final goal in g.mainGoals) goal.label,
       if (g.dailySteps != null)
         '${(g.dailySteps! / 1000).toStringAsFixed(g.dailySteps! % 1000 == 0 ? 0 : 1)}k steps',
       if (g.weeklyCardioMinutes != null && g.weeklyCardioMinutes! > 0)
@@ -100,8 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// The goal steps, each opening the same screen as onboarding, filled in.
   void _showGoals(BuildContext context) {
     const labels = {
-      SetupStep.mainGoal: ('Main goal', Icons.flag_rounded),
+      SetupStep.mainGoal: ('Main goals', Icons.flag_rounded),
       SetupStep.weeklyWorkouts: ('Workouts a week', Icons.event_repeat_rounded),
+      SetupStep.training: (
+        'Level and where you train',
+        Icons.fitness_center_rounded
+      ),
       SetupStep.bodyMetrics: ('Body numbers', Icons.monitor_weight_outlined),
       SetupStep.activity: ('Steps and cardio', Icons.directions_walk_rounded),
     };
@@ -132,10 +140,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 openSetupStep(context, step, fromReminder: false);
               },
             ),
+          ListTile(
+            key: const ValueKey('settings-goal-plan'),
+            leading: const Icon(Icons.auto_awesome_rounded),
+            title: const Text('Get a plan from Drip'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Navigator.of(sheet).pop();
+              showDripPlan(context);
+            },
+          ),
           const SizedBox(height: 8),
         ]),
       ),
     );
+  }
+
+  /// Photo, name and email at the top; tapping changes the photo.
+  Widget? _profileRow(BuildContext context) {
+    final auth = context.watch<AuthNotifier?>();
+    final user = auth?.user;
+    if (auth == null || user == null) return null;
+    final colors = Theme.of(context).colorScheme;
+    final name = user.displayName?.trim();
+    final hasName = name != null && name.isNotEmpty;
+    final hasPhoto = user.photoURL != null;
+    return _panel(
+        Semantics(
+          button: true,
+          label: hasPhoto ? 'Change profile photo' : 'Add a profile photo',
+          excludeSemantics: true,
+          child: InkWell(
+            key: const ValueKey('settings-photo'),
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => changeProfilePhoto(context),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(children: [
+                ProfilePhoto(
+                    url: user.photoURL,
+                    initials: AccountProfileScreen.initials(name, user.email),
+                    size: 56,
+                    saving: auth.photoSaving,
+                    editable: true),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(hasName ? name : 'Your profile',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface)),
+                        if (user.email != null)
+                          Text(user.email!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.onSurfaceVariant)),
+                      ]),
+                ),
+                const SizedBox(width: 8),
+                Text(hasPhoto ? 'Change photo' : 'Add photo',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface)),
+              ]),
+            ),
+          ),
+        ),
+        padding: 12);
   }
 
   Widget _panel(Widget child,
@@ -354,6 +433,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const Icon(PhosphorIconsRegular.calendarBlank, size: 18)),
             ]),
             const SizedBox(height: 24),
+            if (_profileRow(context) case final row?) ...[
+              row,
+              const SizedBox(height: 16),
+            ],
             LayoutBuilder(builder: (context, constraints) {
               if (constraints.maxWidth < 300 ||
                   MediaQuery.textScalerOf(context).scale(15) > 20) {
@@ -473,6 +556,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: colors.surface,
                       padding: 12,
                       radius: 20),
+                  const SizedBox(height: 12),
+                  const GymBuddyCard(),
                   const SizedBox(height: 12),
                   _panel(
                       Semantics(

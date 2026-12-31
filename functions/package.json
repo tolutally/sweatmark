@@ -10,7 +10,8 @@
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
     "test": "npm run build && node --test test/*.test.js",
-    "build:ai-catalog": "node scripts/build-ai-catalog.js"
+    "build:ai-catalog": "node scripts/build-ai-catalog.js",
+    "build:ai-coach": "node scripts/build-ai-coach.js"
   },
   "engines": {
     "node": "22"

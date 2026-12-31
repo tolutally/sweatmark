@@ -46,7 +46,7 @@ void main() {
     });
   }
 
-  testWidgets('raised action remains reachable above the full-width bar',
+  testWidgets('glass bar floats with Drip beside it and play above Drip',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -61,18 +61,40 @@ void main() {
                     selectedIndex: 2,
                     isWorkoutActive: true,
                     onSelected: (_) {},
-                    onWorkoutPressed: () => resumed = true)))));
+                    onWorkoutPressed: () => resumed = true,
+                    trailing: const SizedBox(
+                        key: ValueKey('trailing'), width: 68, height: 68))))));
     final surface =
         tester.getRect(find.byKey(const ValueKey('navigation-surface')));
     final action =
         tester.getRect(find.byKey(const ValueKey('navigation-workout-action')));
-    expect(surface.width, 390);
-    expect(action.top, lessThan(surface.top));
-    expect(action.center.dx, surface.center.dx);
+    final trailing = tester.getRect(find.byKey(const ValueKey('trailing')));
+    expect(surface.left, greaterThan(0), reason: 'floats off the edges');
+    expect(trailing.left, greaterThan(surface.right),
+        reason: 'Drip on the right');
+    expect(trailing.bottom, surface.bottom);
+    expect(action.bottom, lessThan(trailing.top), reason: 'play floats above');
+    expect(action.center.dx, closeTo(trailing.center.dx, 0.5));
     expect(find.byTooltip('Resume workout'), findsOneWidget);
-    // Verify the raised portion is inside the hit-test bounds, not just painted.
+    // The raised part takes taps, not just paints.
     await tester.tapAt(Offset(action.center.dx, action.top + 8));
     expect(resumed, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('play button can be hidden for pages other than Home',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: lightTheme,
+        home: Scaffold(
+            bottomNavigationBar: AppNavigationDock(
+                selectedIndex: 3,
+                showWorkoutButton: false,
+                onSelected: (_) {},
+                onWorkoutPressed: () {}))));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('navigation-workout-action')), findsNothing);
+    expect(find.byKey(const ValueKey('navigation-stats')), findsOneWidget);
   });
 }

@@ -1,0 +1,247 @@
+{
+  "_about": "Movement patterns Drip builds workouts from. Each option is [exercise id, lowest level it suits: 1 new to this, 2 some experience, 3 experienced]. Equipment comes from the exercise library, so the place filter needs no tags here. Options are listed easiest or most common first. Hand-picked for SweatMark from widely recommended programmes (r/Fitness wiki, r/bodyweightfitness, ACSM 2026). Edit freely; tests check every id exists.",
+  "release": "coach-1",
+  "patterns": {
+    "squat": {
+      "label": "Squat",
+      "main": true,
+      "muscles": ["Quadriceps", "Glutes"],
+      "options": [
+        ["gg:quads/dumbbell-goblet-squat", 1],
+        ["gg:glutes/kettlebell-goblet-squat", 1],
+        ["gg:glutes/potty-squat-with-support", 1],
+        ["gg:glutes/sled-45-leg-press", 1],
+        ["gg:glutes/band-squat", 1],
+        ["gg:glutes/dumbbell-squat", 1],
+        ["gg:glutes/barbell-full-squat", 2],
+        ["gg:glutes/sled-hack-squat", 2],
+        ["gg:glutes/jump-squat", 2],
+        ["gg:glutes/barbell-clean-grip-front-squat", 3],
+        ["gg:glutes/single-leg-squat-pistol-male", 3]
+      ]
+    },
+    "hinge": {
+      "label": "Hinge",
+      "main": true,
+      "muscles": ["Hamstrings", "Glutes", "Lower back"],
+      "options": [
+        ["gg:glutes/dumbbell-romanian-deadlift", 1],
+        ["gg:glutes/low-glute-bridge-on-floor", 1],
+        ["gg:glutes/glute-bridge-march", 1],
+        ["gg:glutes/band-pull-through", 1],
+        ["gg:glutes/kettlebell-swing", 2],
+        ["gg:glutes/trap-bar-deadlift", 2],
+        ["gg:glutes/barbell-romanian-deadlift", 2],
+        ["sm:barbell-hip-thrust", 2],
+        ["gg:glutes/dumbbell-single-leg-deadlift", 2],
+        ["gg:glutes/barbell-deadlift", 2],
+        ["sm:nordic-curl", 3]
+      ]
+    },
+    "lunge": {
+      "label": "Single leg",
+      "main": false,
+      "muscles": ["Quadriceps", "Glutes"],
+      "options": [
+        ["gg:quads/split-squats", 1],
+        ["gg:glutes/dumbbell-step-up", 1],
+        ["gg:glutes/dumbbell-rear-lunge", 1],
+        ["gg:glutes/forward-lunge-male", 1],
+        ["gg:glutes/walking-lunge", 2],
+        ["gg:glutes/dumbbell-lunge", 2],
+        ["gg:quads/band-single-leg-split-squat", 2],
+        ["gg:quads/barbell-single-leg-split-squat", 3]
+      ]
+    },
+    "horizontalPush": {
+      "label": "Chest press",
+      "main": true,
+      "muscles": ["Chest", "Triceps", "Shoulders"],
+      "options": [
+        ["gg:pectorals/incline-push-up", 1],
+        ["gg:pectorals/kneeling-push-up-male", 1],
+        ["gg:pectorals/lever-chest-press", 1],
+        ["gg:pectorals/dumbbell-bench-press", 1],
+        ["gg:pectorals/kettlebell-one-arm-floor-press", 1],
+        ["gg:pectorals/band-bench-press", 1],
+        ["gg:pectorals/push-up", 2],
+        ["gg:pectorals/barbell-bench-press", 2],
+        ["gg:pectorals/dumbbell-incline-bench-press", 2],
+        ["gg:pectorals/chest-dip", 3]
+      ]
+    },
+    "verticalPush": {
+      "label": "Overhead press",
+      "main": true,
+      "muscles": ["Shoulders", "Triceps"],
+      "options": [
+        ["gg:delts/dumbbell-seated-shoulder-press", 1],
+        ["gg:delts/lever-shoulder-press", 1],
+        ["gg:delts/resistance-band-seated-shoulder-press", 1],
+        ["gg:pectorals/exercise-ball-pike-push-up", 2],
+        ["gg:delts/dumbbell-standing-overhead-press", 2],
+        ["sm:landmine-press", 2],
+        ["gg:delts/barbell-seated-overhead-press", 2],
+        ["gg:triceps/handstand-push-up", 3]
+      ]
+    },
+    "horizontalPull": {
+      "label": "Row",
+      "main": true,
+      "muscles": ["Upper back", "Lats", "Biceps"],
+      "options": [
+        ["gg:upper-back/cable-seated-row", 1],
+        ["gg:upper-back/lever-seated-row", 1],
+        ["gg:upper-back/dumbbell-one-arm-bent-over-row", 1],
+        ["gg:upper-back/kettlebell-one-arm-row", 1],
+        ["gg:upper-back/resistance-band-seated-straight-back-row", 1],
+        ["gg:upper-back/inverted-row-bent-knees", 1],
+        ["gg:upper-back/bodyweight-standing-one-arm-row-with-towel", 1],
+        ["gg:upper-back/inverted-row", 2],
+        ["gg:upper-back/dumbbell-bent-over-row", 2],
+        ["gg:upper-back/barbell-bent-over-row", 2],
+        ["gg:upper-back/lever-t-bar-row", 2],
+        ["sm:meadows-row", 3]
+      ]
+    },
+    "verticalPull": {
+      "label": "Pulldown",
+      "main": true,
+      "muscles": ["Lats", "Biceps"],
+      "options": [
+        ["gg:lats/cable-lat-pulldown-full-range-of-motion", 1],
+        ["gg:lats/lever-assisted-chin-up", 1],
+        ["gg:lats/band-underhand-pulldown", 1],
+        ["gg:lats/band-kneeling-one-arm-pulldown", 1],
+        ["sm:dead-hang", 1],
+        ["gg:lats/band-assisted-pull-up", 2],
+        ["gg:lats/chin-up", 2],
+        ["gg:lats/archer-pull-up", 3]
+      ]
+    },
+    "core": {
+      "label": "Core",
+      "main": false,
+      "muscles": ["Abs"],
+      "options": [
+        ["gg:abs/dead-bug", 1],
+        ["sm:bird-dog", 1],
+        ["gg:abs/kneeling-plank-tap-shoulder-male", 1],
+        ["gg:abs/side-bridge-v-2", 1],
+        ["gg:abs/cable-kneeling-crunch", 1],
+        ["sm:cable-woodchopper", 2],
+        ["gg:abs/assisted-hanging-knee-raise", 2],
+        ["gg:abs/weighted-front-plank", 2],
+        ["sm:toes-to-bar", 3]
+      ]
+    },
+    "carry": {
+      "label": "Carry",
+      "main": false,
+      "muscles": ["Forearms", "Traps", "Abs"],
+      "options": [
+        ["gg:quads/farmers-walk", 1],
+        ["sm:sled-push", 2]
+      ]
+    },
+    "biceps": {
+      "label": "Biceps",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Biceps"],
+      "options": [
+        ["gg:biceps/dumbbell-biceps-curl", 1],
+        ["gg:biceps/dumbbell-hammer-curl", 1],
+        ["gg:biceps/band-alternating-biceps-curl", 1],
+        ["gg:biceps/cable-hammer-curl-with-rope", 1],
+        ["gg:biceps/barbell-preacher-curl", 2]
+      ]
+    },
+    "triceps": {
+      "label": "Triceps",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Triceps"],
+      "options": [
+        ["gg:triceps/cable-triceps-pushdown-v-bar", 1],
+        ["gg:triceps/cable-overhead-triceps-extension-rope-attachment", 1],
+        ["gg:pectorals/assisted-chest-dip-kneeling", 1],
+        ["gg:triceps/barbell-close-grip-bench-press", 2],
+        ["gg:triceps/barbell-lying-triceps-extension-skull-crusher", 2]
+      ]
+    },
+    "lateralDelts": {
+      "label": "Side shoulders",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Shoulders"],
+      "options": [
+        ["gg:delts/dumbbell-lateral-raise", 1],
+        ["gg:delts/cable-lateral-raise", 1],
+        ["gg:delts/band-front-lateral-raise", 1]
+      ]
+    },
+    "rearDelts": {
+      "label": "Rear shoulders",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Shoulders", "Upper back"],
+      "options": [
+        ["gg:delts/cable-standing-rear-delt-row-with-rope", 1],
+        ["gg:delts/band-standing-rear-delt-row", 1],
+        ["gg:delts/dumbbell-incline-rear-lateral-raise", 1]
+      ]
+    },
+    "legCurl": {
+      "label": "Hamstring curl",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Hamstrings"],
+      "options": [
+        ["gg:hamstrings/lever-lying-leg-curl", 1],
+        ["gg:hamstrings/dumbbell-lying-femoral", 1],
+        ["gg:hamstrings/inverse-leg-curl-bench-support", 3]
+      ]
+    },
+    "legExtension": {
+      "label": "Quad extension",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Quadriceps"],
+      "options": [
+        ["gg:quads/lever-leg-extension", 1],
+        ["gg:quads/resistance-band-leg-extension", 1],
+        ["sm:wall-sit", 1]
+      ]
+    },
+    "calves": {
+      "label": "Calves",
+      "main": false,
+      "accessory": true,
+      "muscles": ["Calves"],
+      "options": [
+        ["gg:calves/bodyweight-standing-calf-raise", 1],
+        ["gg:calves/dumbbell-standing-calf-raise", 1],
+        ["gg:calves/lever-standing-calf-raise", 1],
+        ["gg:calves/sled-45-calf-press", 1]
+      ]
+    },
+    "conditioning": {
+      "label": "Conditioning",
+      "main": false,
+      "muscles": ["Cardio"],
+      "options": [
+        ["sm:rowing-machine", 1],
+        ["sm:assault-bike", 1],
+        ["gg:cardio/mountain-climber", 1],
+        ["gg:cardio/burpee", 2],
+        ["sm:box-jump", 2]
+      ]
+    }
+  },
+  "places": {
+    "gym": ["Body weight", "Dumbbell", "Cable", "Barbell", "Machine", "Band", "Smith machine", "Kettlebell", "EZ bar", "Sled", "Other"],
+    "homeSome": ["Body weight", "Dumbbell", "Band", "Kettlebell"],
+    "none": ["Body weight"]
+  }
+}

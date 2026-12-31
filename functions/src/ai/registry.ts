@@ -1,6 +1,8 @@
 import {AnyWorker} from "./worker";
 import {exerciseSearch} from "./workers/exerciseSearch";
 import {goalCoach} from "./workers/goalCoach";
+import {planBuilder} from "./workers/planBuilder";
+import {workoutSuggester} from "./workers/workoutSuggester";
 import {supersetPartner} from "./workers/supersetPartner";
 
 /**
@@ -11,4 +13,6 @@ export const WORKERS: Readonly<Record<string, AnyWorker>> = {
   [exerciseSearch.name]: exerciseSearch as AnyWorker,
   [supersetPartner.name]: supersetPartner as AnyWorker,
   [goalCoach.name]: goalCoach as AnyWorker,
+  [planBuilder.name]: planBuilder as AnyWorker,
+  [workoutSuggester.name]: workoutSuggester as AnyWorker,
 };

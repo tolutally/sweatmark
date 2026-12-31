@@ -47,6 +47,10 @@
 	<string>SweatMark reads your steps, walking and running distance and active energy to show them in Stats, and the times of Apple Watch workouts so a logged workout on the same day uses the Watch time. When you tap Fill from Apple Health in goal setup, it also reads your weight, height, birth year and sex and saves them to your SweatMark account. Activity data stays on your iPhone.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>SweatMark saves your finished workouts to Apple Health when you turn this on in Settings.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a profile photo when you choose Take a photo in Settings.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a profile photo from your library when you choose Choose a photo in Settings.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save workout result images to your photo library when you choose Save Image.</string>
 	<key>UIApplicationSceneManifest</key>

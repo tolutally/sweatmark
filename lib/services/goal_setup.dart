@@ -28,7 +28,8 @@ class SetupReminder {
 
 /// When each goal-setup step is asked, and when Drip reminds about it.
 ///
-/// - Main goal and weekly workouts: right after the first sign-in.
+/// - Main goal, weekly workouts and how they train: right after the first
+///   sign-in.
 /// - Body metrics: after the first finished workout.
 /// - Steps and cardio: two days after body metrics came up, or at the third
 ///   workout, whichever is first.
@@ -55,6 +56,7 @@ abstract final class GoalSetup {
     switch (step) {
       case SetupStep.mainGoal:
       case SetupStep.weeklyWorkouts:
+      case SetupStep.training:
         return true;
       case SetupStep.bodyMetrics:
         return workouts >= 1;
@@ -91,7 +93,14 @@ abstract final class GoalSetup {
             step
       ];
 
-  /// Whether to show the first two steps full screen after sign-in: only
+  /// The steps shown full screen right after sign-up.
+  static const welcomeSteps = [
+    SetupStep.mainGoal,
+    SetupStep.weeklyWorkouts,
+    SetupStep.training,
+  ];
+
+  /// Whether to show the first steps full screen after sign-in: only
   /// for accounts that have never seen goal setup and haven't trained yet.
   /// Everyone else gets them as a Home card.
   static bool showWelcome(UserGoals goals, {required int workouts}) =>
@@ -103,9 +112,20 @@ abstract final class GoalSetup {
   static bool showCatchUp(UserGoals goals, {required int workouts}) =>
       !goals.started && workouts > 0;
 
+  /// Questions added after this account started setup (such as "How do
+  /// you train?"): first-day steps with no state at all, because the
+  /// account was stamped before they existed. Drip asks these once, when
+  /// the app next opens.
+  static List<SetupStep> newQuestions(UserGoals goals) => [
+        if (goals.started)
+          for (final step in welcomeSteps)
+            if (!goals.steps.containsKey(step)) step
+      ];
+
   static String question(SetupStep step) => switch (step) {
         SetupStep.mainGoal => "What are we training for?",
         SetupStep.weeklyWorkouts => 'How many workouts a week feels right?',
+        SetupStep.training => 'How do you train?',
         SetupStep.bodyMetrics => 'Want to add your body numbers?',
         SetupStep.activity => "What's your daily step goal?",
       };
@@ -139,6 +159,7 @@ abstract final class GoalSetup {
         (SetupStep.mainGoal, 0) => 'Drip here 💧 What are we training for?',
         (SetupStep.mainGoal, _) => 'Tell Drip your goal 💧',
         (SetupStep.weeklyWorkouts, _) => 'How many workouts a week? 💧',
+        (SetupStep.training, _) => 'Gym, home or no kit? 💧',
         (SetupStep.bodyMetrics, 0) => 'Nice first workout 💧',
         (SetupStep.bodyMetrics, _) => 'Add your body numbers? 💧',
         (SetupStep.activity, _) => "What's your step goal? 💧",
@@ -149,6 +170,8 @@ abstract final class GoalSetup {
           'One tap, or say it in your own words. Takes 10 seconds.',
         SetupStep.weeklyWorkouts =>
           'Pick a number and Home tracks your week around it.',
+        SetupStep.training =>
+          'Two taps so Drip can suggest workouts that fit how you train.',
         SetupStep.bodyMetrics =>
           'Weight and height help Drip track your progress. Optional.',
         SetupStep.activity =>

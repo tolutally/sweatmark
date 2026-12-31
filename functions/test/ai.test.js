@@ -235,6 +235,10 @@ test('goal coach drops out-of-range and invalid values', () => {
   assert.equal(checkGoal('bodyMetrics', {birthYear: 2013}, '2026-12-17').birthYear, 2013);
   assert.deepEqual(checkGoal('activity', {dailySteps: 500, weeklyCardioMinutes: 2000, reply: 'ok'}, '2026-12-17'),
     {dailySteps: null, weeklyCardioMinutes: null, reply: 'ok'});
+  assert.deepEqual(checkGoal('training', {level: 'some', place: 'homeSome', reply: 'ok'}, '2026-12-17'),
+    {level: 'some', place: 'homeSome', reply: 'ok'});
+  assert.deepEqual(checkGoal('training', {level: 'wizard', place: 'moon', bodyWeightKg: 80, reply: 'ok'}, '2026-12-17'),
+    {level: null, place: null, reply: 'ok'});
   // A declined or unparsed reply gives empty fields and Drip's fallback line.
   assert.deepEqual(checkGoal('weeklyWorkouts', null, '2026-12-17'), {weeklyWorkouts: null, reply: FALLBACK_REPLY});
   const long = checkGoal('activity', {reply: 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'}, '2026-12-17').reply;

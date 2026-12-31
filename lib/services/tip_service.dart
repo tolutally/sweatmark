@@ -9,6 +9,7 @@ abstract final class Tips {
   static const restTimer = 'rest_timer';
   static const cardioTime = 'cardio_time';
   static const cardioPace = 'cardio_pace';
+  static const dripButton = 'drip_button';
 }
 
 /// Micro tips: small one-off hints next to things that aren't obvious.

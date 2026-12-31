@@ -27,10 +27,39 @@ enum BodySex {
       values.where((s) => s.name == name).firstOrNull;
 }
 
+/// How long someone has been training, so Drip pitches plans right.
+enum TrainingLevel {
+  beginner('New to this'),
+  some('Some experience'),
+  experienced('Experienced');
+
+  final String label;
+  const TrainingLevel(this.label);
+
+  static TrainingLevel? named(Object? name) =>
+      values.where((l) => l.name == name).firstOrNull;
+}
+
+/// Where someone trains, which decides the exercises Drip can suggest.
+enum TrainingPlace {
+  gym('Gym'),
+  homeSome('Home, some kit'),
+  none('No equipment');
+
+  final String label;
+  const TrainingPlace(this.label);
+
+  static TrainingPlace? named(Object? name) =>
+      values.where((p) => p.name == name).firstOrNull;
+}
+
 /// The goal-setup steps, asked one at a time over the first days.
 enum SetupStep {
   mainGoal,
   weeklyWorkouts,
+
+  /// Level and where they train, asked on one screen.
+  training,
   bodyMetrics,
   activity;
 
@@ -88,6 +117,9 @@ class StepState {
 
 class UserGoals {
   final MainGoal? mainGoal;
+
+  /// An optional second goal, picked after [mainGoal].
+  final MainGoal? secondGoal;
   final String? eventNote;
   final DateTime? targetDate;
   final double? targetWeightChangeKg;
@@ -97,10 +129,13 @@ class UserGoals {
   final BodySex? sex;
   final int? dailySteps;
   final int? weeklyCardioMinutes;
+  final TrainingLevel? level;
+  final TrainingPlace? place;
   final Map<SetupStep, StepState> steps;
 
   const UserGoals({
     this.mainGoal,
+    this.secondGoal,
     this.eventNote,
     this.targetDate,
     this.targetWeightChangeKg,
@@ -110,12 +145,20 @@ class UserGoals {
     this.sex,
     this.dailySteps,
     this.weeklyCardioMinutes,
+    this.level,
+    this.place,
     this.steps = const {},
   });
 
   /// True once any step has been offered, answered or skipped. Accounts
   /// without this have never seen goal setup.
   bool get started => steps.isNotEmpty;
+
+  /// What they train for, main goal first.
+  List<MainGoal> get mainGoals => [
+        if (mainGoal != null) mainGoal!,
+        if (secondGoal != null) secondGoal!,
+      ];
 
   StepState step(SetupStep s) => steps[s] ?? const StepState();
 
@@ -125,6 +168,7 @@ class UserGoals {
   /// Copies with new answers. Pass `clear` to blank fields on purpose.
   UserGoals copyWith({
     MainGoal? mainGoal,
+    MainGoal? secondGoal,
     String? eventNote,
     DateTime? targetDate,
     double? targetWeightChangeKg,
@@ -134,10 +178,14 @@ class UserGoals {
     BodySex? sex,
     int? dailySteps,
     int? weeklyCardioMinutes,
+    TrainingLevel? level,
+    TrainingPlace? place,
     Set<String> clear = const {},
   }) =>
       _copy(
         mainGoal: clear.contains('mainGoal') ? null : mainGoal ?? this.mainGoal,
+        secondGoal:
+            clear.contains('secondGoal') ? null : secondGoal ?? this.secondGoal,
         eventNote:
             clear.contains('eventNote') ? null : eventNote ?? this.eventNote,
         targetDate:
@@ -151,10 +199,13 @@ class UserGoals {
         sex: sex ?? this.sex,
         dailySteps: dailySteps ?? this.dailySteps,
         weeklyCardioMinutes: weeklyCardioMinutes ?? this.weeklyCardioMinutes,
+        level: level ?? this.level,
+        place: place ?? this.place,
       );
 
   UserGoals _copy({
     Object? mainGoal = _keep,
+    Object? secondGoal = _keep,
     Object? eventNote = _keep,
     Object? targetDate = _keep,
     Object? targetWeightChangeKg = _keep,
@@ -164,11 +215,14 @@ class UserGoals {
     Object? sex = _keep,
     Object? dailySteps = _keep,
     Object? weeklyCardioMinutes = _keep,
+    Object? level = _keep,
+    Object? place = _keep,
     Map<SetupStep, StepState>? steps,
   }) {
     T pick<T>(Object? v, T old) => identical(v, _keep) ? old : v as T;
     return UserGoals(
       mainGoal: pick(mainGoal, this.mainGoal),
+      secondGoal: pick(secondGoal, this.secondGoal),
       eventNote: pick(eventNote, this.eventNote),
       targetDate: pick(targetDate, this.targetDate),
       targetWeightChangeKg:
@@ -179,6 +233,8 @@ class UserGoals {
       sex: pick(sex, this.sex),
       dailySteps: pick(dailySteps, this.dailySteps),
       weeklyCardioMinutes: pick(weeklyCardioMinutes, this.weeklyCardioMinutes),
+      level: pick(level, this.level),
+      place: pick(place, this.place),
       steps: steps ?? this.steps,
     );
   }
@@ -205,8 +261,11 @@ class UserGoals {
       }
     }
     final note = json['eventNote'];
+    final main = MainGoal.named(json['mainGoal']);
+    final second = MainGoal.named(json['secondGoal']);
     return UserGoals(
-      mainGoal: MainGoal.named(json['mainGoal']),
+      mainGoal: main,
+      secondGoal: main == null || second == main ? null : second,
       eventNote: note is String && note.trim().isNotEmpty
           ? note.trim().substring(0, note.trim().length.clamp(0, 60))
           : null,
@@ -218,12 +277,15 @@ class UserGoals {
       sex: BodySex.named(json['sex']),
       dailySteps: _int(json['dailySteps'], 500, 60000),
       weeklyCardioMinutes: _int(json['weeklyCardioMinutes'], 0, 3000),
+      level: TrainingLevel.named(json['level']),
+      place: TrainingPlace.named(json['place']),
       steps: steps,
     );
   }
 
   Map<String, dynamic> toJson() => {
         if (mainGoal != null) 'mainGoal': mainGoal!.name,
+        if (secondGoal != null) 'secondGoal': secondGoal!.name,
         if (eventNote != null) 'eventNote': eventNote,
         if (targetDate != null)
           'targetDate': targetDate!.toIso8601String().split('T').first,
@@ -236,6 +298,8 @@ class UserGoals {
         if (dailySteps != null) 'dailySteps': dailySteps,
         if (weeklyCardioMinutes != null)
           'weeklyCardioMinutes': weeklyCardioMinutes,
+        if (level != null) 'level': level!.name,
+        if (place != null) 'place': place!.name,
         if (steps.isNotEmpty)
           'steps': {
             for (final e in steps.entries) e.key.name: e.value.toJson()

@@ -3,33 +3,39 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../services/gym_buddy.dart';
 import '../theme/app_theme.dart';
 
-/// How Drip looks right now.
+/// How Drip looks right now. Each mood plays one of four reactions.
 enum DripMood {
-  /// Friendly hello: a little wave of the body.
-  hello,
+  /// Glad to see you: points at you with a fist on the hip.
+  hello('welcome'),
 
-  /// Waiting for an answer from AI: eyes up, three dots.
-  thinking,
+  /// Waiting for an answer from AI: the hello, with three dots.
+  thinking('welcome'),
 
-  /// Got an answer: a small bounce.
-  happy,
+  /// Well done: a fist pump.
+  happy('pump'),
 
-  /// Step done: a jump with sparkles.
-  cheer,
+  /// A big win: a double biceps flex, with sparkles.
+  cheer('flex'),
 
-  /// Coming back after a break: sleepy eyes and a "z".
-  sleepy,
+  /// A playful telling-off after a break: arms folded and a frown.
+  stern('frown');
+
+  const DripMood(this.reaction);
+  final String reaction;
 }
 
-/// The sharp picture for half and full-screen moments. Every mood but
-/// thinking has one.
-String dripBigPicture(DripMood mood, {required bool still}) =>
-    'assets/drip/${mood.name}_big${still ? '_still' : ''}.webp';
+/// The bundled picture of [buddy] in a [mood]. [big] is the sharp one for half
+/// and full-screen moments; [still] doesn't move.
+String dripPicture(DripMood mood, DripBuddy buddy,
+        {bool big = false, required bool still}) =>
+    'assets/drip/${buddy.name}_${mood.reaction}'
+    '${big ? '_big' : ''}${still ? '_still' : ''}.webp';
 
-/// Drip, SweatMark's guide: a glass drop of lavender water with a little lime
-/// dumbbell inside. Each mood plays a short bundled loop. Shows a still picture
+/// Drip, SweatMark's guide: a strong glass drop dressed for the gym, as him or
+/// her ([GymBuddy]). Each mood plays a short bundled loop. Shows a still picture
 /// when the system asks for reduced motion.
 class Drip extends StatefulWidget {
   final DripMood mood;
@@ -78,19 +84,12 @@ class _DripState extends State<Drip> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final file = _still ? widget.mood.name : '${widget.mood.name}_loop';
-    // The cheer loop has room for the hop above Drip's head.
-    final side =
-        widget.size * (!_still && widget.mood == DripMood.cheer ? 1.2 : 1);
-    final picture = OverflowBox(
-      alignment: Alignment.bottomCenter,
-      minWidth: side,
-      maxWidth: side,
-      minHeight: side,
-      maxHeight: side,
-      child: Image.asset('assets/drip/$file.webp',
-          width: side,
-          height: side,
+    final picture = ValueListenableBuilder(
+      valueListenable: GymBuddy.choice,
+      builder: (context, _, __) => Image.asset(
+          dripPicture(widget.mood, GymBuddy.today(), still: _still),
+          width: widget.size,
+          height: widget.size,
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
           excludeFromSemantics: true),
@@ -120,7 +119,7 @@ abstract final class DripPainter {
 }
 
 /// The little signs around Drip that keep moods apart at small sizes:
-/// thinking dots, cheer sparkles and a sleepy "z".
+/// thinking dots and cheer sparkles.
 class _DripExtras extends CustomPainter {
   final DripMood mood;
   final double t;
@@ -149,20 +148,6 @@ class _DripExtras extends CustomPainter {
         final k = 0.75 + 0.25 * math.sin((t + x) * 2 * math.pi);
         _star(canvas, Offset(s * x, s * y), s * r * k, sparkle);
       }
-    }
-    if (mood == DripMood.sleepy) {
-      final tp = TextPainter(
-          text: TextSpan(
-              text: 'z',
-              style: TextStyle(
-                  fontFamily: 'General Sans',
-                  fontSize: s * 0.18,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.lavender.withValues(
-                      alpha: 0.75 + 0.25 * math.sin(t * 2 * math.pi)))),
-          textDirection: TextDirection.ltr)
-        ..layout();
-      tp.paint(canvas, Offset(s * 0.8, s * (0.1 - 0.03 * t)));
     }
   }
 

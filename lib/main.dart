@@ -1,6 +1,7 @@
 import 'widgets/personal_records.dart';
 import 'widgets/drip_celebration.dart';
 import 'package:flutter/material.dart';
+import 'services/gym_buddy.dart';
 import 'services/tip_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -77,6 +78,9 @@ void main() async {
   } catch (e) {
     print('NotificationService initialization error: $e');
   }
+
+  // Which Drip shows up, ready before the first screen draws one.
+  await GymBuddy.load();
 
   // Read which micro tips were already closed; not awaited, they wait.
   TipService.instance.load();

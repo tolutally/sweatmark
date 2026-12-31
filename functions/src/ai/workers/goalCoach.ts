@@ -4,11 +4,13 @@ import {AiWorker, askStructured} from "../worker";
 
 export const GOAL_COACH_MODEL = "claude-haiku-5-5";
 
-export const GOAL_STEPS = ["mainGoal", "weeklyWorkouts", "bodyMetrics", "activity"] as const;
+export const GOAL_STEPS = ["mainGoal", "weeklyWorkouts", "training", "bodyMetrics", "activity"] as const;
 export type GoalStep = typeof GOAL_STEPS[number];
 
 export const GOALS = ["buildMuscle", "getStronger", "loseFat", "stayActive", "event"] as const;
 export const SEXES = ["female", "male", "other", "preferNot"] as const;
+export const LEVELS = ["beginner", "some", "experienced"] as const;
+export const PLACES = ["gym", "homeSome", "none"] as const;
 
 const MAX_TEXT = 300;
 /** Shown when Claude can't read the text; the app offers its chips. */
@@ -42,6 +44,11 @@ const SCHEMAS = {
     weeklyWorkouts: num,
     reply: z.string(),
   }),
+  training: z.object({
+    level: z.enum(LEVELS).nullable(),
+    place: z.enum(PLACES).nullable(),
+    reply: z.string(),
+  }),
   bodyMetrics: z.object({
     bodyWeightKg: num,
     heightCm: num,
@@ -64,6 +71,9 @@ const STEP_GUIDE: Record<GoalStep, string> = {
 - targetWeightChangeKg: kilograms to gain (positive) or lose (negative) if they say, converting pounds to kilograms (1 lb = 0.4536 kg).`,
   weeklyWorkouts: `Step: workouts per week. Fill:
 - weeklyWorkouts: a whole number from 1 to 14. Count named days ("mon wed fri" is 3, "weekdays" is 5, "every day" is 7, "twice a day on weekdays" is 10).`,
+  training: `Step: how they train. Fill:
+- level: beginner (new, never lifted, just starting, under about 6 months), some (some experience, on and off, about 6 months to 2 years), experienced (years of training, competes, knows the main lifts well).
+- place: gym (a gym, fitness centre or full home gym with a barbell or machines), homeSome (home with some equipment such as dumbbells, kettlebells or bands), none (no equipment, bodyweight only, parks, hotel rooms).`,
   bodyMetrics: `Step: body details. Fill:
 - bodyWeightKg: body weight in kilograms, converting pounds (1 lb = 0.4536 kg) and stone (1 st = 6.35 kg). Bare numbers use their weight unit.
 - heightCm: height in centimetres, converting feet and inches (1 ft = 30.48 cm, 1 in = 2.54 cm; "5'10" is 177.8).
@@ -166,6 +176,9 @@ export function checkGoal(
   }
   case "weeklyWorkouts":
     out = {weeklyWorkouts: inRange(r.weeklyWorkouts, 1, 14)};
+    break;
+  case "training":
+    out = {level: inList(r.level, LEVELS), place: inList(r.place, PLACES)};
     break;
   case "bodyMetrics":
     out = {

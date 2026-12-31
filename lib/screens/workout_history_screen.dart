@@ -5,7 +5,6 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 import '../models/workout_model.dart';
 import '../state/workout_notifier.dart';
 import '../theme/app_theme.dart';
-import '../widgets/drip.dart';
 import '../widgets/drip_empty.dart';
 import 'workout_detail_screen.dart';
 
@@ -105,7 +104,6 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(32, 16, 32, 80),
                   child: DripEmpty(
-                      mood: DripMood.sleepy,
                       title: 'Nothing here yet',
                       text: 'Finish a workout and it shows up here.'),
                 ),

@@ -57,7 +57,8 @@ CelebrationMoment welcomeMoment({
   final when = days == 1 ? 'yesterday' : '$days days ago';
   final count = progress.count;
   return CelebrationMoment(
-    mood: DripMood.hello,
+    // Arms folded after a break, in fun: the words stay kind.
+    mood: kind == WelcomeKind.full ? DripMood.stern : DripMood.hello,
     title: greeting.text(name),
     subject: kind == WelcomeKind.full
         ? 'Your last workout was $when. Any workout counts today.'

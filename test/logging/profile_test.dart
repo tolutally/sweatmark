@@ -37,6 +37,8 @@ class _User implements User {
   @override
   String get uid => 'user-1';
   @override
+  String? get photoURL => null;
+  @override
   List<UserInfo> get providerData => [_Provider('apple.com')];
   @override
   UserMetadata get metadata => _Metadata();
@@ -50,6 +52,8 @@ class _Auth extends ChangeNotifier implements AuthNotifier {
   _Auth(this.account);
   @override
   User? get user => account;
+  @override
+  bool get photoSaving => false;
   @override
   Future<void> updateName(String name) async {
     account.name = name;
@@ -136,6 +140,21 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+
+  testWidgets('Settings shows your photo row and opens the photo choices',
+      (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-photo')), findsOneWidget);
+    expect(find.text('Add photo'), findsOneWidget);
+    expect(find.text('TT'), findsOneWidget, reason: 'initials, no photo yet');
+    await tester.tap(find.byKey(const ValueKey('settings-photo')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a photo'), findsOneWidget);
+    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.text('Remove photo'), findsNothing, reason: 'no photo yet');
   });
 
   testWidgets('Settings has sign out and a small delete account link',

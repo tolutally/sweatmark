@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_goals.dart';
+import '../screens/drip_plan_screen.dart';
 import '../screens/goal_setup_screen.dart';
 import '../services/apple_health_service.dart';
 import '../services/goal_setup.dart';
@@ -16,6 +18,9 @@ import 'welcome_back.dart';
 
 final bool _notificationsAvailable =
     !Platform.environment.containsKey('FLUTTER_TEST');
+
+/// Drip's plan after setup; off in widget tests of the setup flow.
+bool dripPlansAvailable = !Platform.environment.containsKey('FLUTTER_TEST');
 
 /// Saved workouts that count for goal setup.
 int setupWorkoutCount(WorkoutNotifier workouts) => workouts.workoutHistory
@@ -42,11 +47,29 @@ BodyMetricsReader? healthBodyReader(BuildContext context) {
   };
 }
 
+/// Drip's starter plan, once per account, after they've told Drip how they
+/// train, wherever they answered it (first setup, a new question, the Home
+/// card or a reminder).
+Future<void> offerDripPlan(BuildContext context) async {
+  if (!context.mounted || !dripPlansAvailable) return;
+  final goals = context.read<SettingsNotifier>().userSettings.goals;
+  if (goals.level == null && goals.place == null) return;
+  final uid = context.read<AuthNotifier?>()?.user?.uid ?? 'local';
+  final prefs = await SharedPreferences.getInstance();
+  final key = 'drip_plan_offered_$uid';
+  if (prefs.getBool(key) == true || !context.mounted) return;
+  await prefs.setBool(key, true);
+  if (!context.mounted || context.read<WorkoutNotifier>().isWorkoutActive) {
+    return;
+  }
+  await showDripPlan(context);
+}
+
 /// Opens a goal step as a sheet. From the Home card or a reminder, the other
 /// open steps follow it, so Skip or Next moves straight on; from Settings
 /// it's just that one step, to edit.
 Future<void> openSetupStep(BuildContext context, SetupStep step,
-    {bool fromReminder = true}) {
+    {bool fromReminder = true}) async {
   var steps = [step];
   if (fromReminder) {
     final open = GoalSetup.open(
@@ -55,10 +78,11 @@ Future<void> openSetupStep(BuildContext context, SetupStep step,
         now: DateTime.now());
     steps = [step, ...open.where((s) => s != step)];
   }
-  return showGoalSetup(context,
+  await showGoalSetup(context,
       steps: steps,
       fromReminder: fromReminder,
       healthReader: healthBodyReader(context));
+  if (fromReminder && context.mounted) await offerDripPlan(context);
 }
 
 /// Runs goal setup in the background of the signed-in app: shows the first
@@ -156,8 +180,8 @@ class _GoalSetupHostState extends State<GoalSetupHost>
           .setGoals(GoalSetup.stamp(goals, workouts: count, now: now));
       if (!mounted || workouts.isWorkoutActive) return;
       await showGoalSetup(context,
-          steps: const [SetupStep.mainGoal, SetupStep.weeklyWorkouts],
-          welcome: true);
+          steps: GoalSetup.welcomeSteps, welcome: true);
+      await _offerPlan();
       return;
     }
 
@@ -175,9 +199,39 @@ class _GoalSetupHostState extends State<GoalSetupHost>
         final open = GoalSetup.open(settings.userSettings.goals,
             workouts: count, now: DateTime.now());
         if (open.isNotEmpty) await openSetupStep(context, open.first);
+        await _offerPlan();
       }
       return;
     }
+
+    // Already set up before a question was added: Drip asks the new one
+    // once. Stamping first marks it asked, so it only comes back through
+    // the Home card and reminders.
+    // Waits while a workout is running, so the one ask isn't lost.
+    final added = GoalSetup.newQuestions(goals);
+    if (!_welcomed && added.isNotEmpty && !workouts.isWorkoutActive) {
+      _welcomed = true;
+      _arrived = false;
+      // Let Home settle first.
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted || workouts.isWorkoutActive) {
+        _welcomed = false;
+        return;
+      }
+      await settings
+          .setGoals(GoalSetup.stamp(goals, workouts: count, now: now));
+      if (!mounted) return;
+      await showGoalSetup(context,
+          steps: added,
+          fromReminder: true,
+          healthReader: healthBodyReader(context));
+      await _offerPlan();
+      return;
+    }
+
+    // A new question waiting for the workout to end: don't stamp it yet,
+    // or it would count as asked.
+    if (added.isNotEmpty && workouts.isWorkoutActive) return;
 
     // Not on top of the first setup, which is a welcome of its own.
     if (_arrived) {
@@ -202,6 +256,8 @@ class _GoalSetupHostState extends State<GoalSetupHost>
       debugPrint('Could not schedule setup reminders: $error');
     }
   }
+
+  Future<void> _offerPlan() => offerDripPlan(context);
 
   @override
   Widget build(BuildContext context) => widget.child;

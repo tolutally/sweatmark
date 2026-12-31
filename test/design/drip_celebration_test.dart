@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sweatmark/models/weekly_progress.dart';
 import 'package:sweatmark/models/workout_model.dart';
 import 'package:sweatmark/services/pr_service.dart';
+import 'package:sweatmark/services/gym_buddy.dart';
 import 'package:sweatmark/theme/app_theme.dart';
 import 'package:sweatmark/widgets/drip_celebration.dart';
 import 'package:sweatmark/widgets/personal_records.dart';
@@ -26,11 +27,14 @@ PersonalRecord _record({PersonalRecord? previous, double kg = 100}) =>
         previous: previous);
 
 WorkoutLog _workout(DateTime at) => WorkoutLog(
-    workoutName: 'Push', durationSeconds: 60, timestamp: at, exercises: [
-      WorkoutExerciseLog(
-          exerciseId: 'bench',
-          sets: [WorkoutSet(weight: 60, reps: 5, isCompleted: true)])
-    ]);
+        workoutName: 'Push',
+        durationSeconds: 60,
+        timestamp: at,
+        exercises: [
+          WorkoutExerciseLog(
+              exerciseId: 'bench',
+              sets: [WorkoutSet(weight: 60, reps: 5, isCompleted: true)])
+        ]);
 
 Future<void> _open(WidgetTester tester,
     {ThemeData? theme,
@@ -112,7 +116,7 @@ void main() {
       expect(
           tester.widget<Image>(find.byType(Image)).image,
           isA<AssetImage>().having((a) => a.assetName, 'picture',
-              'assets/drip/cheer_big_still.webp'));
+              'assets/drip/${GymBuddy.today().name}_flex_big_still.webp'));
       expect(find.bySemanticsLabel(RegExp('New PR!.*225 lb')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('celebration-close')));
       await tester.pumpAndSettle();

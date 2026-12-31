@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +16,7 @@ import '../models/workout_model.dart';
 import '../models/template_model.dart';
 import '../state/auth_notifier.dart';
 import '../state/navigation/tab_navigation_notifier.dart';
+import '../state/drip_prompt.dart';
 import '../state/workout_notifier.dart';
 import '../state/exercise_db_notifier.dart';
 import '../state/settings_notifier.dart';
@@ -23,12 +25,14 @@ import '../models/user_goals.dart';
 import '../models/user_settings.dart';
 import '../screens/goal_setup_screen.dart';
 import '../services/goal_setup.dart';
-import '../widgets/drip_fill.dart';
-import '../widgets/yearly_wrap_card.dart';
 import '../widgets/drip.dart';
 import '../widgets/drip_empty.dart';
 import '../widgets/goal_setup_host.dart';
 import '../widgets/personal_records.dart';
+import '../widgets/workout_suggestion_sheet.dart';
+import '../widgets/profile_photo.dart';
+import '../services/coach_signals.dart';
+import '../services/workout_suggester.dart';
 import 'active_workout_screen.dart';
 import 'routine_editor_screen.dart';
 import 'routine_detail_screen.dart';
@@ -68,6 +72,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _stepsKey;
   bool _connecting = false;
 
+  /// What Drip remembers on this device ("Not today", nudges said).
+  CoachMemory? _coach;
+  String? _coachUid;
+
+  void _loadCoach(String? uid) {
+    final key = uid ?? 'local';
+    if (_coachUid == key) return;
+    _coachUid = key;
+    CoachMemory.load(key).then((m) {
+      if (mounted) setState(() => _coach = m);
+    }).catchError((Object _) {});
+  }
+
+  Future<void> _askDrip({Nudge? nudge, Habit? habit}) async {
+    if (context.read<WorkoutNotifier>().isWorkoutActive) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'You’ve got a workout going. Finish it and I’ll plan the next one.')));
+      return;
+    }
+    final uid = _coachUid ?? 'local';
+    if (nudge != null && _coach != null) {
+      _coach = _coach!
+          .copyWith(nudged: {..._coach!.nudged, nudge.key: DateTime.now()});
+      await _coach!.save(uid);
+    }
+    if (!mounted) return;
+    await showWorkoutSuggestion(context, pattern: nudge, habit: habit);
+    _coachUid = null; // Read again: the sheet may have changed it.
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _notTodayDrip({Nudge? nudge}) async {
+    final uid = _coachUid ?? 'local';
+    final now = DateTime.now();
+    final memory = (_coach ?? const CoachMemory()).copyWith(
+        lastNotToday: now,
+        nudged: nudge == null ? null : {...?_coach?.nudged, nudge.key: now});
+    setState(() => _coach = memory);
+    await memory.save(uid);
+  }
+
   bool get _healthShown =>
       widget.stepsReader != null || AppleHealthService.instance.isAvailable;
 
@@ -78,8 +124,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     AppleHealthService.instance.changes.addListener(_readStepsAgain);
   }
 
+  // Drip lives in the tab bar; Home tells it what to say.
+  Nudge? _dripNudge;
+  Habit? _dripHabit;
+  late final _dripActions = (
+    onTap: () => _askDrip(habit: _dripHabit),
+    onYes: () => _askDrip(nudge: _dripNudge, habit: _dripHabit),
+    onNotToday: () => _notTodayDrip(nudge: _dripNudge),
+  );
+
+  void _publishDrip(String? message) {
+    final current = dripPrompt.value;
+    if (current != null &&
+        current.message == message &&
+        identical(current.onTap, _dripActions.onTap)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      dripPrompt.value = DripPrompt(
+          message: message,
+          onTap: _dripActions.onTap,
+          onYes: _dripActions.onYes,
+          onNotToday: _dripActions.onNotToday);
+    });
+  }
+
   @override
   void dispose() {
+    final onTap = _dripActions.onTap;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (identical(dripPrompt.value?.onTap, onTap)) dripPrompt.value = null;
+    });
     WidgetsBinding.instance.removeObserver(this);
     AppleHealthService.instance.changes.removeListener(_readStepsAgain);
     super.dispose();
@@ -272,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _yearWrapCard(int year) => Material(
         key: const ValueKey('home-year-wrap-card'),
-        color: AppColors.lavender,
+        color: AppColors.paleLavender,
         borderRadius: BorderRadius.circular(28),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -289,9 +365,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
               child: Row(children: [
-                const ExcludeSemantics(
-                    child: DripFill(
-                        size: 62, level: 1, pose: YearlyWrapCard.dripPose)),
+                ExcludeSemantics(
+                    // A still picture: the card shouldn't loop forever.
+                    child: MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(disableAnimations: true),
+                        child: const Drip(size: 62, mood: DripMood.cheer))),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -327,20 +406,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final minutes = (seconds / 60).round();
     if (minutes < 1) return '<1 min';
     return minutes < 60 ? '$minutes min' : '${minutes ~/ 60}h ${minutes % 60}m';
-  }
-
-  void _day(DateTime day, List<WorkoutLog> history) {
-    final matches =
-        history.where((w) => isSameDay(w.timestamp.toLocal(), day)).toList();
-    _sheet(
-        DateFormat('EEEE, MMM d').format(day),
-        Column(children: [
-          if (matches.isEmpty)
-            const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No workouts on this day')),
-          for (final workout in matches) _workoutRow(workout),
-        ]));
   }
 
   void _sheet(String title, Widget content, {String? subtitle}) {
@@ -755,7 +820,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _weeklyProgress(WeeklyProgress progress, {Widget? steps}) {
+  /// Working sets per body area since Monday, for the full-body gauge.
+  static Map<BodyArea, int> _weekCoverage(List<WorkoutLog> history,
+      DateTime now, Map<String, String> catalogMuscles) {
+    final monday = weekStart(now);
+    final sets = <BodyArea, int>{};
+    for (final w in history) {
+      final at = w.timestamp.toLocal();
+      if (at.isBefore(monday) || w.timestamp.isAfter(now)) continue;
+      for (final e in w.exercises) {
+        final done = e.sets.where((s) => s.isWorkingSet).length;
+        if (done == 0) continue;
+        final area = BodyArea.of(e.muscleGroup ?? catalogMuscles[e.exerciseId]);
+        if (area != null) sets[area] = (sets[area] ?? 0) + done;
+      }
+    }
+    return sets;
+  }
+
+  void _showCoverage(Map<BodyArea, int> coverage) => _sheet(
+      'This week’s muscles',
+      Column(children: [
+        for (final area in BodyArea.values)
+          ListTile(
+            key: ValueKey('coverage-${area.name}'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+                coverage.containsKey(area)
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: coverage.containsKey(area)
+                    ? AppColors.lavender
+                    : _colors.outlineVariant),
+            title: Text(area.label),
+            trailing: Text(
+                switch (coverage[area]) {
+                  null => 'Not yet',
+                  1 => '1 set',
+                  final n => '$n sets',
+                },
+                style: TextStyle(color: _muted)),
+          ),
+      ]),
+      subtitle: 'Hit every area once a week and nothing gets left behind.');
+
+  Widget _weeklyProgress(WeeklyProgress progress, Map<BodyArea, int> coverage,
+      {Widget? steps}) {
     final numbers = Column(children: [
       _weeklyNumber(
           '${progress.streak}', 'streak', Icons.local_fire_department_outlined),
@@ -764,9 +874,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Icons.flag_outlined,
           lime: true),
     ]);
-    final gauge = _card(Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
-        child: _WeeklyGauge(completed: progress.count, goal: progress.goal)));
+    final gauge = _card(
+        Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+            child: _WeeklyGauge(covered: coverage.keys.toSet())),
+        key: const ValueKey('home-coverage'),
+        onTap: () => _showCoverage(coverage));
     return _card(
         Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -932,106 +1045,109 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _week(
-      WeeklyProgress progress, List<WorkoutLog> history, DateTime now) {
-    final monday = weekStart(now);
-    return _card(Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                  color: _panel, borderRadius: BorderRadius.circular(20)),
-              child: Row(children: [
-                Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                        color: AppColors.lavender.withValues(alpha: .22),
-                        shape: BoxShape.circle),
-                    child: _badge(Icons.track_changes_rounded, AppColors.ink,
-                        AppColors.lavender,
-                        size: 30)),
-                const SizedBox(width: 8),
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text('Your goal',
-                          style: TextStyle(fontSize: 12, color: _muted)),
-                      const SizedBox(height: 2),
-                      const Text('This week', style: TextStyle(fontSize: 15)),
-                    ])),
-              ])),
-          const SizedBox(height: 14),
+  /// This month's lifting: total weight moved and the muscles that did the
+  /// most work. Weekly progress already leads Home, so this looks wider.
+  Widget _volume(MonthlyStats month, String unit) {
+    final amount = unit == 'lb' ? month.volumeKg * 2.20462 : month.volumeKg;
+    final value = amount >= 100000
+        ? NumberFormat.compact().format(amount)
+        : NumberFormat.decimalPattern().format(amount.round());
+    final muscles = (month.muscleSets.entries
+            .where((e) => e.key != 'Unspecified' && e.value > 0)
+            .toList()
+          ..sort((a, b) => b.value != a.value
+              ? b.value.compareTo(a.value)
+              : a.key.compareTo(b.key)))
+        .take(3)
+        .map((e) => e.key)
+        .toList();
+    final lifted = amount > 0;
+    return Semantics(
+      button: true,
+      label: lifted
+          ? 'Lifted this month: $value $unit. Mostly ${muscles.join(', ')}. View stats'
+          : 'Nothing lifted yet this month. View stats',
+      excludeSemantics: true,
+      child: _card(
           Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Wrap(spacing: 4, children: [
-                Text('${progress.count} of ${progress.goal}',
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w500)),
-                Text('achieved', style: TextStyle(fontSize: 12, color: _muted)),
-              ])),
-          const SizedBox(height: 2),
-          Semantics(
-              button: true,
-              label: 'View your week',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _sheet(
-                    'Your week',
-                    Column(
-                        children: List.generate(7, (index) {
-                      final day = DateTime(
-                          monday.year, monday.month, monday.day + index);
-                      final count = history
-                          .where((w) => isSameDay(w.timestamp.toLocal(), day))
-                          .length;
-                      return ListTile(
-                          title: Text(DateFormat('EEEE, MMM d').format(day)),
-                          subtitle: Text(count == 0
-                              ? 'No workouts'
-                              : '$count ${count == 1 ? 'workout' : 'workouts'}'),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _day(day, history));
-                    }))),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      child: Row(
-                          children: List.generate(7, (index) {
-                        final day = DateTime(
-                            monday.year, monday.month, monday.day + index);
-                        final trained = history
-                            .any((w) => isSameDay(w.timestamp.toLocal(), day));
-                        final today = isSameDay(day, now);
-                        return Expanded(
-                            child: Column(children: [
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                            color: _panel,
+                            borderRadius: BorderRadius.circular(20)),
+                        child: Row(children: [
                           Container(
-                              width: 15,
-                              height: 15,
-                              padding: const EdgeInsets.all(2),
+                              padding: const EdgeInsets.all(3),
                               decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                      color: today
-                                          ? AppColors.lavender
-                                          : _colors.outlineVariant,
-                                      width: today ? 1.5 : 1)),
-                              child: Container(
-                                  decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: trained
-                                          ? AppColors.lavender
-                                          : _panel))),
-                          const SizedBox(height: 6),
-                          Text(['M', 'T', 'W', 'T', 'F', 'S', 'S'][index],
-                              style: TextStyle(fontSize: 10, color: _muted)),
-                        ]));
-                      }))),
-                ),
-              )),
-        ])));
+                                  color:
+                                      AppColors.lavender.withValues(alpha: .22),
+                                  shape: BoxShape.circle),
+                              child: _badge(Icons.fitness_center_rounded,
+                                  AppColors.ink, AppColors.lavender,
+                                  size: 30)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                Text('Lifted',
+                                    style:
+                                        TextStyle(fontSize: 12, color: _muted)),
+                                const SizedBox(height: 2),
+                                const Text('This month',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 15)),
+                              ])),
+                        ])),
+                    const SizedBox(height: 14),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text.rich(
+                          key: const ValueKey('home-volume'),
+                          TextSpan(children: [
+                            TextSpan(
+                                text: lifted ? value : '0',
+                                style: const TextStyle(
+                                    fontSize: 22, fontWeight: FontWeight.w600)),
+                            TextSpan(
+                                text: ' $unit',
+                                style: TextStyle(fontSize: 13, color: _muted)),
+                          ]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                      child: lifted && muscles.isNotEmpty
+                          ? Wrap(spacing: 4, runSpacing: 4, children: [
+                              for (final m in muscles)
+                                Container(
+                                    key: ValueKey('home-volume-muscle-$m'),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                        color: AppColors.lavender
+                                            .withValues(alpha: .18),
+                                        borderRadius:
+                                            BorderRadius.circular(20)),
+                                    child: Text(m,
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500))),
+                            ])
+                          : Text('Log a lift to see it here',
+                              style: TextStyle(fontSize: 12, color: _muted)),
+                    ),
+                  ])),
+          key: const ValueKey('home-volume-card'),
+          onTap: () => context.read<TabNavigationNotifier?>()?.goTo(3)),
+    );
   }
 
   @override
@@ -1050,6 +1166,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? GoalSetup.open(goals, workouts: setupWorkoutCount(workouts), now: now)
         : const <SetupStep>[];
     final history = countedWorkouts(workouts.workoutHistory, now);
+    _loadCoach(user?.uid);
+    final coachSignals = CoachSignals(
+        history: workouts.workoutHistory,
+        weeklyGoal: goalForWeek(settings.userSettings.weeklyGoals, now),
+        now: now);
+    final coach = _coach;
+    final dripAsk = coach == null || workouts.isWorkoutActive
+        ? null
+        : coachSignals.ask(lastNotToday: coach.lastNotToday);
+    final dripNudge = dripAsk == null
+        ? null
+        : coachSignals
+            .recurring()
+            .where((n) => coach!.canNudge(n.key, now))
+            .firstOrNull;
+    final dripHabit = coachSignals.habitToday();
+    // Debug builds only: `--dart-define=DRIP_DEMO=true` makes Drip talk,
+    // to check the bubble without waiting for a missed session.
+    const dripDemo = kDebugMode && bool.fromEnvironment('DRIP_DEMO');
+    final dripMessage = dripAsk == null
+        ? (dripDemo
+            ? 'Missed a session? Want me to suggest a workout for today?'
+            : null)
+        : dripNudge?.text ??
+            (dripAsk == AskReason.away
+                ? 'It’s been a few days. Want me to suggest an easy one to get going again?'
+                : 'Missed a session? Want me to suggest a workout for today?');
+    _dripNudge = dripNudge;
+    _dripHabit = dripHabit;
+    _publishDrip(dripMessage);
     final catalog = context.watch<ExerciseDbNotifier?>()?.exercises ?? [];
     final names = <String, String>{
       for (final workout in history.reversed)
@@ -1062,6 +1208,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         history, settings.userSettings.weeklyGoals, now);
     final month = MonthlyStats.calculate(history, now,
         now: now, catalog: {for (final e in catalog) e.id: e});
+    final coverage = _weekCoverage(
+        history, now, {for (final e in catalog) e.id: e.muscleGroup});
     final records = workouts.personalRecords
         .where((r) {
           final date = r.timestamp.toLocal();
@@ -1160,296 +1308,327 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
         body: SafeArea(
             bottom: false,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                  Expanded(
-                      child: _greeting(greeting, firstName,
-                          ready: workouts.historyLoaded || history.isNotEmpty)),
-                  const SizedBox(width: 8),
-                  IconButton(
-                      key: const ValueKey('home-settings'),
-                      tooltip: 'Settings',
-                      onPressed: () => _push(const SettingsScreen()),
-                      icon: const Icon(Icons.settings_outlined),
-                      style: IconButton.styleFrom(
-                          backgroundColor: _panel,
-                          minimumSize: const Size(48, 48))),
-                  const SizedBox(width: 6),
-                  IconButton(
-                      tooltip: 'Profile',
-                      onPressed: () => _push(const AccountProfileScreen()),
-                      style: IconButton.styleFrom(
-                          backgroundColor: AppColors.lavender,
-                          minimumSize: const Size(48, 48)),
-                      icon: user?.photoURL != null
-                          ? CircleAvatar(
-                              radius: 17,
-                              backgroundImage: NetworkImage(user!.photoURL!))
-                          : const Icon(Icons.person_outline_rounded,
-                              color: AppColors.ink)),
-                ]),
-                const SizedBox(height: 22),
-                if (wrapYear != null) ...[
-                  _yearWrapCard(wrapYear),
-                  const SizedBox(height: 14),
-                ],
-                // From the 28th to the 6th, the month's wrap leads Home.
-                if (wrapMonth != null) ...[
-                  _wrapCard(wrapMonth),
-                  const SizedBox(height: 14),
-                ],
-                if (setupOpen.isNotEmpty) ...[
-                  _setupCard(setupOpen),
-                  const SizedBox(height: 14),
-                ],
-                _weeklyProgress(progress,
-                    steps: _healthShown ? _stepsTile(user?.uid, now) : null),
-                const SizedBox(height: 4),
-                Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      TextButton(
-                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                          onPressed: _showStats,
-                          child: Text('This month',
-                              style: TextStyle(fontSize: 12, color: _muted))),
-                      TextButton.icon(
-                          onPressed: _start,
-                          icon: const Icon(Icons.add_rounded, size: 17),
-                          label: Text(workouts.isWorkoutActive
-                              ? 'Resume workout'
-                              : 'Start workout'),
-                          style: TextButton.styleFrom(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              foregroundColor: _colors.onSurface,
-                              textStyle: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(fontSize: 12))),
-                    ]),
-                LayoutBuilder(builder: (context, box) {
-                  if (MediaQuery.textScalerOf(context).scale(15) > 19) {
-                    return Column(children: [
-                      for (var i = 0; i < metrics.length; i++)
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: SizedBox(
-                                width: double.infinity, child: metrics[i]))
-                    ]);
-                  }
-                  return IntrinsicHeight(
-                      child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                        for (var i = 0; i < metrics.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(child: metrics[i])
-                        ],
-                      ]));
-                }),
-                const SizedBox(height: 20),
-                _card(
-                    Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(children: [
-                          LayoutBuilder(builder: (context, box) {
-                            final latest =
-                                _latest(history.isEmpty ? null : history.first);
-                            final week = _week(progress, history, now);
-                            if (box.maxWidth < 300 ||
-                                MediaQuery.textScalerOf(context).scale(15) >
-                                    19) {
-                              return Column(children: [
-                                SizedBox(width: double.infinity, child: latest),
-                                const SizedBox(height: 8),
-                                week,
-                              ]);
-                            }
-                            return IntrinsicHeight(
-                                child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                  Expanded(child: latest),
-                                  const SizedBox(width: 8),
-                                  Expanded(child: week),
-                                ]));
-                          }),
-                          if (progress.count >= progress.goal) ...[
-                            const SizedBox(height: 14),
-                            _card(Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Row(children: [
-                                  _badge(Icons.emoji_events_outlined,
-                                      Colors.white, AppColors.lavender,
-                                      size: 42),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                        const Text(
-                                            'You hit your weekly target!',
-                                            style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w500)),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                            '${DateFormat('MMM d').format(weekStart(now))}–${DateFormat('MMM d').format(weekStart(now).add(const Duration(days: 6)))}',
-                                            style: TextStyle(
-                                                fontSize: 13, color: _muted)),
-                                      ])),
-                                ]))),
+            child: Stack(children: [
+              ListView(
+                // The glass tab bar floats over the end; scroll clear of it.
+                padding: EdgeInsets.fromLTRB(
+                    20, 16, 20, 24 + MediaQuery.paddingOf(context).bottom),
+                children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Expanded(
+                        child: _greeting(greeting, firstName,
+                            ready:
+                                workouts.historyLoaded || history.isNotEmpty)),
+                    const SizedBox(width: 8),
+                    IconButton(
+                        key: const ValueKey('home-settings'),
+                        tooltip: 'Settings',
+                        onPressed: () => _push(const SettingsScreen()),
+                        icon: const Icon(Icons.settings_outlined),
+                        style: IconButton.styleFrom(
+                            backgroundColor: _panel,
+                            minimumSize: const Size(48, 48))),
+                    const SizedBox(width: 6),
+                    IconButton(
+                        tooltip: 'Profile',
+                        onPressed: () => _push(const AccountProfileScreen()),
+                        style: IconButton.styleFrom(
+                            backgroundColor: AppColors.lavender,
+                            minimumSize: const Size(48, 48)),
+                        iconSize: user?.photoURL != null ? 40 : 24,
+                        icon: user?.photoURL != null
+                            ? ProfilePhoto(
+                                url: user!.photoURL,
+                                initials: AccountProfileScreen.initials(
+                                    user.displayName, user.email),
+                                size: 40)
+                            : const Icon(Icons.person_outline_rounded,
+                                color: AppColors.ink)),
+                  ]),
+                  const SizedBox(height: 22),
+                  if (wrapYear != null) ...[
+                    _yearWrapCard(wrapYear),
+                    const SizedBox(height: 14),
+                  ],
+                  // From the 28th to the 6th, the month's wrap leads Home.
+                  if (wrapMonth != null) ...[
+                    _wrapCard(wrapMonth),
+                    const SizedBox(height: 14),
+                  ],
+                  if (setupOpen.isNotEmpty) ...[
+                    _setupCard(setupOpen),
+                    const SizedBox(height: 14),
+                  ],
+                  _weeklyProgress(progress, coverage,
+                      steps: _healthShown ? _stepsTile(user?.uid, now) : null),
+                  const SizedBox(height: 4),
+                  Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton(
+                            style:
+                                TextButton.styleFrom(padding: EdgeInsets.zero),
+                            onPressed: _showStats,
+                            child: Text('This month',
+                                style: TextStyle(fontSize: 12, color: _muted))),
+                        TextButton.icon(
+                            onPressed: _start,
+                            icon: const Icon(Icons.add_rounded, size: 17),
+                            label: Text(workouts.isWorkoutActive
+                                ? 'Resume workout'
+                                : 'Start workout'),
+                            style: TextButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                foregroundColor: _colors.onSurface,
+                                textStyle: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(fontSize: 12))),
+                      ]),
+                  LayoutBuilder(builder: (context, box) {
+                    if (MediaQuery.textScalerOf(context).scale(15) > 19) {
+                      return Column(children: [
+                        for (var i = 0; i < metrics.length; i++)
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: SizedBox(
+                                  width: double.infinity, child: metrics[i]))
+                      ]);
+                    }
+                    return IntrinsicHeight(
+                        child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                          for (var i = 0; i < metrics.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(child: metrics[i])
                           ],
-                        ])),
-                    radius: 32,
-                    color: _panel),
-                const SizedBox(height: 16),
-                Row(children: [
-                  Icon(Icons.grid_view_rounded,
-                      size: 22, color: _colors.onSurface),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                      child: Text('My routines',
-                          style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w500))),
-                  Flexible(
-                      child: TextButton(
-                          onPressed: () => _push(const RoutineEditorScreen()),
-                          child: const Text('New routine',
-                              textAlign: TextAlign.end)))
-                ]),
-                const SizedBox(height: 8),
-                if (templates.isEmpty)
-                  _card(const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: DripEmpty(
-                            mood: DripMood.happy,
-                            title: 'Make it your routine',
-                            text:
-                                'Save your go-to exercises with New routine, or save a finished workout as a routine.'),
-                      )))
-                else
-                  SizedBox(
-                    height: MediaQuery.textScalerOf(context).scale(15) > 19
-                        ? 260
-                        : 220,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      itemCount: templates.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 12),
-                      itemBuilder: (context, index) => _routineCard(
-                          templates[index], index, history,
-                          onTap: () => _push(RoutineDetailScreen(
-                              routine: templates[index], names: names))),
+                        ]));
+                  }),
+                  const SizedBox(height: 20),
+                  _card(
+                      Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(children: [
+                            LayoutBuilder(builder: (context, box) {
+                              final latest = _latest(
+                                  history.isEmpty ? null : history.first);
+                              final week = _volume(
+                                  month,
+                                  settings.userSettings.weightUnit ==
+                                          WeightUnit.lb
+                                      ? 'lb'
+                                      : 'kg');
+                              if (box.maxWidth < 300 ||
+                                  MediaQuery.textScalerOf(context).scale(15) >
+                                      19) {
+                                return Column(children: [
+                                  SizedBox(
+                                      width: double.infinity, child: latest),
+                                  const SizedBox(height: 8),
+                                  week,
+                                ]);
+                              }
+                              return IntrinsicHeight(
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                    Expanded(child: latest),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: week),
+                                  ]));
+                            }),
+                            if (progress.count >= progress.goal) ...[
+                              const SizedBox(height: 14),
+                              _card(Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Row(children: [
+                                    _badge(Icons.emoji_events_outlined,
+                                        Colors.white, AppColors.lavender,
+                                        size: 42),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          const Text(
+                                              'You hit your weekly target!',
+                                              style: TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w500)),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                              '${DateFormat('MMM d').format(weekStart(now))}–${DateFormat('MMM d').format(weekStart(now).add(const Duration(days: 6)))}',
+                                              style: TextStyle(
+                                                  fontSize: 13, color: _muted)),
+                                        ])),
+                                  ]))),
+                            ],
+                          ])),
+                      radius: 32,
+                      color: _panel),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Icon(Icons.grid_view_rounded,
+                        size: 22, color: _colors.onSurface),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                        child: Text('My routines',
+                            style: TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w500))),
+                    Flexible(
+                        child: TextButton(
+                            onPressed: () => _push(const RoutineEditorScreen()),
+                            child: const Text('New routine',
+                                textAlign: TextAlign.end)))
+                  ]),
+                  const SizedBox(height: 8),
+                  if (templates.isEmpty)
+                    _card(const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: DripEmpty(
+                              title: 'Make it your routine',
+                              text:
+                                  'Save your go-to exercises with New routine, or save a finished workout as a routine.'),
+                        )))
+                  else
+                    SizedBox(
+                      height: MediaQuery.textScalerOf(context).scale(15) > 19
+                          ? 260
+                          : 220,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        itemCount: templates.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) => _routineCard(
+                            templates[index], index, history,
+                            onTap: () => _push(RoutineDetailScreen(
+                                routine: templates[index], names: names))),
+                      ),
                     ),
-                  ),
-              ],
-            )));
+                ],
+              ),
+            ])));
   }
 }
 
+/// Full-body check for the week: one arc segment per body area, filled
+/// once it has had a working set since Monday.
 class _WeeklyGauge extends StatelessWidget {
-  final int completed, goal;
-  const _WeeklyGauge({required this.completed, required this.goal});
+  final Set<BodyArea> covered;
+  const _WeeklyGauge({required this.covered});
   @override
   Widget build(BuildContext context) {
-    final ratio = goal <= 0 ? 0.0 : (completed / goal).clamp(0.0, 1.0);
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final circleSize =
         68.0 * math.max(1.0, MediaQuery.textScalerOf(context).scale(21) / 21);
+    final total = BodyArea.values.length;
+    final hit = covered.length;
+    final left = [
+      for (final a in BodyArea.values)
+        if (!covered.contains(a)) a.label
+    ];
+    final muted = dark ? colors.onSurfaceVariant : AppColors.referenceMuted;
     return Semantics(
-        label: 'Weekly workout goal',
-        value: '$completed of $goal workouts',
-        child: SizedBox(
-            height: 120 + circleSize - 68,
-            width: double.infinity,
-            child: CustomPaint(
-                painter: _GoalArc(ratio,
-                    dark ? colors.surfaceContainerHighest : AppColors.ink),
-                child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Container(
-                        width: circleSize,
-                        height: circleSize,
-                        decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: dark
-                                ? colors.primaryContainer
-                                : AppColors.referenceLavenderPanel),
-                        child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('${(ratio * 100).round()}%',
-                                  style: const TextStyle(
-                                      fontSize: 21,
-                                      height: 1.1,
-                                      fontWeight: FontWeight.w500)),
-                              const SizedBox(height: 4),
-                              Text('weekly goal',
-                                  style: TextStyle(
-                                      fontSize: 10,
-                                      color: dark
-                                          ? colors.onSurfaceVariant
-                                          : AppColors.referenceMuted)),
-                            ]))))));
+        label: 'Muscles worked this week',
+        value: hit == total
+            ? 'Full body: all $total areas'
+            : '$hit of $total areas. Still to do: ${left.join(', ')}',
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+              height: 120 + circleSize - 68,
+              width: double.infinity,
+              child: CustomPaint(
+                  painter: _CoverageArc(
+                      [for (final a in BodyArea.values) covered.contains(a)],
+                      dark ? colors.surfaceContainerHighest : AppColors.ink),
+                  child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                          width: circleSize,
+                          height: circleSize,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: dark
+                                  ? colors.primaryContainer
+                                  : AppColors.referenceLavenderPanel),
+                          child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('$hit/$total',
+                                    key: const ValueKey('home-coverage-count'),
+                                    style: const TextStyle(
+                                        fontSize: 21,
+                                        height: 1.1,
+                                        fontWeight: FontWeight.w500)),
+                                const SizedBox(height: 4),
+                                Text('muscles hit',
+                                    style:
+                                        TextStyle(fontSize: 10, color: muted)),
+                              ]))))),
+          const SizedBox(height: 6),
+          Text(
+              hit == total
+                  ? 'Full body this week'
+                  : hit == 0
+                      ? 'No areas trained yet'
+                      : '${left.join(', ')} left',
+              key: const ValueKey('home-coverage-left'),
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 11,
+                  height: 1.2,
+                  color: hit == total ? colors.onSurface : muted,
+                  fontWeight: hit == total ? FontWeight.w600 : null)),
+        ]));
   }
 }
 
-class _GoalArc extends CustomPainter {
-  final double progress;
+/// Six arc segments with small gaps: lavender where trained, the track
+/// colour where not, and a lime rim on the trained ones.
+class _CoverageArc extends CustomPainter {
+  final List<bool> done;
   final Color track;
-  const _GoalArc(this.progress, this.track);
+  const _CoverageArc(this.done, this.track);
   @override
   void paint(Canvas canvas, Size size) {
     final stroke = (size.width * .15).clamp(16.0, 24.0);
     final radius = math.min((size.width - stroke - 12) / 2, size.height - 40);
     final center = Offset(size.width / 2, size.height - 30);
     final rect = Rect.fromCircle(center: center, radius: radius);
+    final outer =
+        Rect.fromCircle(center: center, radius: radius + stroke / 2 + 4);
+    const gap = 0.045;
+    final step = math.pi / done.length;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.butt;
-    canvas.drawArc(rect, math.pi, math.pi, false, paint..color = track);
-    if (progress > 0) {
-      canvas.drawArc(rect, math.pi, math.pi * progress, false,
-          paint..color = AppColors.lavender);
-    }
-    // The thin outer accent repeats the same goal progress, so both arcs use
-    // the actual weekly count rather than implying a second health metric.
-    if (progress > 0) {
-      canvas.drawArc(
-          Rect.fromCircle(center: center, radius: radius + stroke / 2 + 3),
-          math.pi,
-          math.pi * progress,
-          false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 5
-            ..strokeCap = StrokeCap.round
-            ..color = AppColors.lime);
-    }
-    final tick = Paint()
-      ..color = AppColors.lavender.withValues(alpha: .3)
-      ..strokeWidth = 1;
-    for (var i = 0; i <= 35; i++) {
-      final angle = math.pi + math.pi * i / 35;
-      final direction = Offset(math.cos(angle), math.sin(angle));
-      canvas.drawLine(center + direction * (radius + stroke / 2 + 9),
-          center + direction * (radius + stroke / 2 + 11), tick);
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = AppColors.lime;
+    for (var i = 0; i < done.length; i++) {
+      final start = math.pi + step * i + (i == 0 ? 0 : gap / 2);
+      final sweep = step - (i == 0 || i == done.length - 1 ? gap / 2 : gap);
+      canvas.drawArc(rect, start, sweep, false,
+          paint..color = done[i] ? AppColors.lavender : track);
+      if (done[i]) canvas.drawArc(outer, start + .02, sweep - .04, false, rim);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _GoalArc old) =>
-      old.progress != progress || old.track != track;
+  bool shouldRepaint(_CoverageArc old) =>
+      old.track != track || !listEquals(old.done, done);
 }

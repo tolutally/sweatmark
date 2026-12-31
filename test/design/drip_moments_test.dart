@@ -161,6 +161,14 @@ Future<void> _arrive(WidgetTester tester, DateTime at) async {
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+/// Whether a big Drip is doing [reaction].
+bool _shows(String reaction) => find
+    .byType(Image)
+    .evaluate()
+    .map((e) => (e.widget as Image).image)
+    .whereType<AssetImage>()
+    .any((i) => i.assetName.contains('_${reaction}_big'));
+
 const _home = Scaffold(body: Text('Home'));
 
 void main() {
@@ -177,6 +185,7 @@ void main() {
     await _arrive(tester, _now);
     expect(find.byType(DripSheet), findsOneWidget);
     expect(find.textContaining('Toni'), findsOneWidget);
+    expect(_shows('welcome'), isTrue);
     expect(find.text('Last time: Push day, yesterday'), findsOneWidget);
     expect(find.text('1 of 3 this week'), findsOneWidget);
     expect(find.text('Start workout'), findsOneWidget);
@@ -199,6 +208,7 @@ void main() {
     await _pump(tester, _home, longAgo);
     await _arrive(tester, _now);
     expect(find.byType(DripCelebration), findsOneWidget);
+    expect(_shows('frown'), isTrue);
     expect(find.textContaining('12 days ago'), findsOneWidget);
     expect(find.text('Ready when you are'), findsOneWidget);
     await tester.pump(const Duration(seconds: 7));
@@ -265,6 +275,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     final sheet = find.byType(DripSheet);
     expect(find.text('Strong finish, Toni!'), findsOneWidget);
+    expect(_shows('pump'), isTrue);
     expect(find.descendant(of: sheet, matching: find.text('48 min · 3 sets')),
         findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('Your 2nd workout')),
@@ -380,6 +391,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(sheet, findsOneWidget);
     expect(find.text('Still training, Toni?'), findsOneWidget);
+    expect(_shows('frown'), isTrue);
     expect(find.text('48 min so far'), findsOneWidget);
     await tester.pump(const Duration(minutes: 5));
     expect(sheet, findsOneWidget, reason: 'waits for an answer');

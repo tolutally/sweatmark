@@ -319,7 +319,9 @@ class FirebaseService {
       // Upload the file
       final uploadTask = ref.putFile(
         imageFile,
-        SettableMetadata(contentType: 'image/$extension'),
+        SettableMetadata(
+            contentType:
+                'image/${extension.toLowerCase() == 'jpg' ? 'jpeg' : extension.toLowerCase()}'),
       );
 
       // Wait for upload to complete
