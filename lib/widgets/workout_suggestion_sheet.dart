@@ -140,15 +140,19 @@ class _WorkoutSuggestionSheetState extends State<WorkoutSuggestionSheet> {
   Widget build(BuildContext context) {
     final s = _suggestion;
     return SafeArea(
+      // Scrolls when a long plan (or larger text) is taller than the
+      // screen, so Start and Not today are always reachable.
       child: AnimatedSize(
         duration: const Duration(milliseconds: 200),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: _loading
-              ? _thinking(context)
-              : s == null
-                  ? _vibe(context)
-                  : _result(context, s),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: _loading
+                ? _thinking(context)
+                : s == null
+                    ? _vibe(context)
+                    : _result(context, s),
+          ),
         ),
       ),
     );
@@ -319,22 +323,19 @@ class _WorkoutSuggestionSheetState extends State<WorkoutSuggestionSheet> {
             ),
         ]),
         const SizedBox(height: 12),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * .42),
-          child: Container(
-            decoration: BoxDecoration(
-                color: dark ? const Color(0xFF2B2638) : Colors.white,
-                borderRadius: BorderRadius.circular(18)),
-            child: ListView.separated(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              itemCount: s.exercises.length,
-              separatorBuilder: (_, __) => Divider(
-                  height: 1,
-                  indent: 16,
-                  color: Theme.of(context).dividerColor.withValues(alpha: .4)),
-              itemBuilder: (_, i) {
+        Container(
+          decoration: BoxDecoration(
+              color: dark ? const Color(0xFF2B2638) : Colors.white,
+              borderRadius: BorderRadius.circular(18)),
+          child: Column(children: [
+            for (var i = 0; i < s.exercises.length; i++) ...[
+              if (i > 0)
+                Divider(
+                    height: 1,
+                    indent: 16,
+                    color:
+                        Theme.of(context).dividerColor.withValues(alpha: .4)),
+              Builder(builder: (_) {
                 final e = s.exercises[i];
                 return Padding(
                   key: ValueKey('suggest-row-$i'),
@@ -364,9 +365,9 @@ class _WorkoutSuggestionSheetState extends State<WorkoutSuggestionSheet> {
                           onPressed: () => _swap(i)),
                   ]),
                 );
-              },
-            ),
-          ),
+              }),
+            ],
+          ]),
         ),
         const SizedBox(height: 6),
         Text(

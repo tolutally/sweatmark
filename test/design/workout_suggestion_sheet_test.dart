@@ -157,4 +157,61 @@ void main() {
     expect((memory['scores'] as Map).values, containsAll([-1, 1]));
     expect((memory['weekly'] as Map).values.single, 1);
   });
+
+  testWidgets('a long plan on a small phone scrolls instead of overflowing',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 568) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final equipment = <String, String>{};
+    await tester.runAsync(() async {
+      for (final e in await ExerciseCatalog.load()) {
+        equipment[e.id] = e.equipment;
+      }
+    });
+    final coach = CoachData.parse(
+        File('assets/coach/patterns.json').readAsStringSync(),
+        File('assets/coach/skeletons.json').readAsStringSync());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsNotifier>.value(value: _Settings()),
+        ChangeNotifierProvider<WorkoutNotifier>.value(value: _Workouts()),
+      ],
+      child: MaterialApp(
+        theme: lightTheme,
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.3)),
+            child: child!),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showWorkoutSuggestion(context,
+                    suggester: () async => WorkoutSuggester(coach, equipment)),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('vibe-go')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('vibe-go')));
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('suggest-name')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('suggest-not-today')));
+    await tester.pumpAndSettle();
+    expect(
+        tester.getRect(find.byKey(const ValueKey('suggest-not-today'))).bottom,
+        lessThanOrEqualTo(568));
+  });
 }
